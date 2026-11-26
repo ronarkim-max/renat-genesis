@@ -9,7 +9,7 @@ P0 기준 커밋은 `5e69834`이다. 구현과 시험은 Codex가 수행했다. 
 | 실제 DSP 구조 전환 및 공생 | PASS | 동일한 MIDI·출력 게인에서 coupling만 변경한 출력 차이 RMS 0.00905617. topology만 전환한 차이 RMS 0.00642648. 부모에서 자식으로 바꿔도 유지 중인 음이 재트리거되지 않고, 다시 부모로 돌렸을 때 원본 경로로 복귀하는 것을 시험했다. |
 | 프로젝트 recall 및 MIDI | PASS | 16바이트 상태, 새 인스턴스 복원과 128/512샘플 분할에서 4마디 연주 출력 일치. 잘린 상태 거부 후 원본 상태 유지, 재생 위치 이동, CC64 키업 유지 및 페달업 릴리스 확인. [호스트 로그](verified-host.log) |
 | Rust 회귀 | PASS | 워크스페이스 릴리스 기능 시험 18개, fmt 및 Clippy 통과. 노트 스틸, 교배 전환, reset, 릴리스 처리 중 힙 할당·해제 0회. 두 P0 WAV 해시 보존. [로그](rust-tests.log) |
-| Windows | BLOCKED | Rust 정적 DSP 라이브러리를 x86_64-pc-windows-gnu로 교차 빌드하고 COFF 및 ABI 심볼을 확인했다. MinGW의 편집기 빌드는 VSTGUI Win32 구현이 요구하는 Microsoft Concurrency Runtime의 ppltasks.h가 없어 중단됐다. MSVC용 Actions 워크플로와 빌드 지침을 추가했다. |
+| Windows | BLOCKED | Rust 정적 DSP 라이브러리를 x86_64-pc-windows-gnu로 교차 빌드하고 COFF 및 ABI 심볼을 확인했다. MinGW의 편집기 빌드는 VSTGUI Win32 구현이 요구하는 Microsoft Concurrency Runtime의 ppltasks.h가 없어 중단됐다. MSVC용 워크플로를 실행 요청했으나 계정 결제 또는 지출 한도 오류로 러너 시작 전 중단됐다. [Windows CI](https://github.com/ronarkim-max/renat-genesis/actions/runs/45906597557) |
 | Windows 호스트·청취 | NOT RUN | Windows VST3 산출물, Ableton 스캔/연주/프로젝트 재열기, ASIO 드롭아웃 및 직접 청취. 고음역 PM 및 링 변조의 앨리어싱과 다양한 MIDI 컨트롤러의 연주성도 추가 평가 대상이다. |
 
 Linux x86-64, Intel Xeon Platinum 8573C, 2 vCPU 할당, Rust 1.85.1. 실제 번들에서 생성한 48 kHz stereo PCM24 데모는 8.5초, peak 0.228732, RMS 0.043352, SHA-256 `b8f2da90e4c6f43e628bebc818bba1941f128f7f4406984afe23f60b91fa35b7`이다. 의존성 고지를 포함한 Linux ZIP SHA-256은 `138a345170f333eace83bec4c9df6d7cf4cd5e38b9341f40277da6197a22e71e`이다.
@@ -23,3 +23,9 @@ Linux x86-64, Intel Xeon Platinum 8573C, 2 vCPU 할당, Rust 1.85.1. 실제 번�
 48 kHz, 128샘플, 8음, 실제 번들의 SDK kRealtime 인메모리 시험에서 4초간 1,500블록의 p99 458.304 µs, p99.9 1,186.42 µs, 최대 1,539.96 µs, 예산 초과 0회였다. 별도 Rust 처리 루프에서 동시 컴파일 부하가 있었던 3,750블록은 179회 예산을 초과했다. 같은 조건에서 컴파일 부하가 줄어든 뒤 3,750블록의 최대값은 1,708.008 µs, 예산 초과는 0회였다. 실시간 오디오 장치의 드롭아웃 수치는 측정하지 않았다.
 
 첫 장시간 시험은 같은 8음을 끊김 없이 30분 분량으로 실행했다. 675,000블록 중 189회가 2.667 ms를 넘었다. p99 505.662 µs, p99.9 1,555.38 µs, 최대 25.483 ms였다. 이 환경에서 벽시계 기준 예산 초과 0회 목표는 **FAIL**이다. [장시간 측정 로그](soak.log)
+
+실제 창 검증에는 SDK의 editorhost를 사용했다. 깨끗한 Xvfb에 X11 창 관리자를 띄운 뒤 배포 ZIP에서 푼 번들을 열었다. 828 × 496에서 4,760가지 색을 가진 렌더를 캡처했다. 재현 도구는 [editor-smoke.py](../../../plugin/vst3/tests/editor-smoke.py)다.
+
+원인 조사를 위해 처리 호출 앞뒤에서 Linux 스레드 CPU 시계를 추가로 읽었다. 최적화 전 두 번째 30분 시험에서 경과 시간 기준 159회, 호출 스레드의 CPU 시간 기준 120회가 예산을 넘었다. 스레드 CPU 시간은 타이머 호출 비용을 포함한다. 가상 머신의 대기 시간만으로 모든 초과를 설명할 수 없었다. 발진기 입력 Hz가 바뀔 때만 위상 증가량을 계산하고, 샘플당 증가량의 검증된 상한 0.49를 이용해 위상 한 주기 복귀 연산을 단순화했다. 음정·ADSR·블록 분할 회귀와 P0의 기존 WAV 두 개의 해시 일치를 재확인했다. [최적화 전 CPU 시간 측정](soak-cpu.log)
+
+같은 675,000블록을 시험한 위상 캐시 후보의 p99는 486.582 µs, p99.9는 1,445.58 µs였다. 경과 시간 예산 초과 162회, 스레드 CPU 시간 예산 초과 125회로, 직전 비교 실행의 159회·120회에서 개선을 확인하지 못했다. 최대 경과 시간은 71.244 ms였다. 4마디 WAV는 바이트 단위로 일치했다. 캐시 변경을 되돌리고 기존 DSP 구현을 배포 번들에 사용했다. 이 공유 VM의 측정은 세부 연산별 원인이나 실제 장치의 드롭아웃을 식별하지 못한다. [후보 측정 로그](phase-cache-experiment.log)
