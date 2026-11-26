@@ -1,0 +1,3 @@
+SDK kRealtime, eight held notes, 48 kHz/128, 675000 in-memory blocks: p99 1771.92 us, p99.9 6633.28 us, max 111303 us, over budget 3158
+Calling-thread CPU incl. timer overhead: max 111244 us, over budget 1465
+RENAT GENESIS | 408000 stereo frames, peak 0.228732, RMS 0.043352, coupling A/B difference RMS 0.00905617, topology A/B difference RMS 0.00642648, state 188 bytes, identical bounces at 128/512 samples
