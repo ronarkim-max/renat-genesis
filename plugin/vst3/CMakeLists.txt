@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(RenatGenesis VERSION 0.2.0 LANGUAGES C CXX)
+project(RenatGenesis VERSION 0.3.0 LANGUAGES C CXX)
 
 set(GENESIS_VST3_SDK "" CACHE PATH "Steinberg VST3 SDK v3.8.1_build_84 checkout with submodules")
 if(NOT EXISTS "${GENESIS_VST3_SDK}/public.sdk/source/vst/vstaudioeffect.cpp")
@@ -30,7 +30,7 @@ add_library(genesis_audio STATIC IMPORTED)
 set_property(TARGET genesis_audio PROPERTY IMPORTED_LOCATION "${rust_library}")
 add_dependencies(genesis_audio genesis-rust)
 
-smtg_add_vst3plugin(Genesis plugin.cpp editor.cpp)
+smtg_add_vst3plugin(Genesis plugin.cpp editor.cpp "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")
 set_target_properties(Genesis PROPERTIES SKIP_BUILD_RPATH ON)
 target_compile_features(Genesis PRIVATE cxx_std_17)
 target_include_directories(Genesis PRIVATE "${SDK_ROOT}/vstgui4")

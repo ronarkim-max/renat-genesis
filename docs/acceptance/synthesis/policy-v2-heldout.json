@@ -1,0 +1,698 @@
+[
+  [
+    {
+      "seed": 301,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 37,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.3269637731223172,
+      "node_frames": 4718592,
+      "elapsed_us": 96612,
+      "process_cpu_ticks": 7,
+      "actions": [
+        8,
+        8,
+        7,
+        7,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 5
+      }
+    },
+    {
+      "seed": 302,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 15,
+      "minimum_bin_distance_mean": 1.0988211768802618,
+      "node_frames": 6168576,
+      "elapsed_us": 114425,
+      "process_cpu_ticks": 8,
+      "actions": [
+        8,
+        7,
+        7,
+        7,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 303,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.136818862538461,
+      "node_frames": 5455872,
+      "elapsed_us": 189142,
+      "process_cpu_ticks": 7,
+      "actions": [
+        8,
+        7,
+        7,
+        7,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 304,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 34,
+      "valid": 32,
+      "coverage": 16,
+      "minimum_bin_distance_mean": 1.2817293663082698,
+      "node_frames": 6316032,
+      "elapsed_us": 303446,
+      "process_cpu_ticks": 7,
+      "actions": [
+        7,
+        7,
+        7,
+        7,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 2
+      }
+    },
+    {
+      "seed": 305,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 33,
+      "valid": 32,
+      "coverage": 14,
+      "minimum_bin_distance_mean": 1.3939905896597198,
+      "node_frames": 5259264,
+      "elapsed_us": 204280,
+      "process_cpu_ticks": 6,
+      "actions": [
+        7,
+        7,
+        7,
+        6,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 1
+      }
+    },
+    {
+      "seed": 306,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 33,
+      "valid": 32,
+      "coverage": 16,
+      "minimum_bin_distance_mean": 1.395526695296637,
+      "node_frames": 6488064,
+      "elapsed_us": 217826,
+      "process_cpu_ticks": 8,
+      "actions": [
+        7,
+        7,
+        7,
+        6,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 1
+      }
+    },
+    {
+      "seed": 307,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.2900678238372953,
+      "node_frames": 6144000,
+      "elapsed_us": 223352,
+      "process_cpu_ticks": 7,
+      "actions": [
+        8,
+        7,
+        7,
+        7,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 308,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 37,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.2757196507122788,
+      "node_frames": 5652480,
+      "elapsed_us": 239112,
+      "process_cpu_ticks": 8,
+      "actions": [
+        8,
+        8,
+        7,
+        7,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 5
+      }
+    },
+    {
+      "seed": 309,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 33,
+      "valid": 32,
+      "coverage": 16,
+      "minimum_bin_distance_mean": 1.3699655233593075,
+      "node_frames": 7151616,
+      "elapsed_us": 227945,
+      "process_cpu_ticks": 7,
+      "actions": [
+        7,
+        7,
+        7,
+        6,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 1
+      }
+    },
+    {
+      "seed": 310,
+      "strategy": "RoundRobin",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 39,
+      "valid": 32,
+      "coverage": 14,
+      "minimum_bin_distance_mean": 1.1140712981210277,
+      "node_frames": 5308416,
+      "elapsed_us": 193567,
+      "process_cpu_ticks": 7,
+      "actions": [
+        8,
+        8,
+        8,
+        8,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 7
+      }
+    }
+  ],
+  [
+    {
+      "seed": 301,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.428655342023266,
+      "node_frames": 4792320,
+      "elapsed_us": 183213,
+      "process_cpu_ticks": 6,
+      "actions": [
+        7,
+        6,
+        7,
+        7,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 302,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.2519303936493764,
+      "node_frames": 6094848,
+      "elapsed_us": 209108,
+      "process_cpu_ticks": 7,
+      "actions": [
+        7,
+        6,
+        7,
+        7,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 303,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.3662921672418236,
+      "node_frames": 5111808,
+      "elapsed_us": 191872,
+      "process_cpu_ticks": 7,
+      "actions": [
+        9,
+        7,
+        5,
+        8,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 304,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.4620576391870106,
+      "node_frames": 6365184,
+      "elapsed_us": 223456,
+      "process_cpu_ticks": 8,
+      "actions": [
+        7,
+        6,
+        7,
+        6,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 305,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 37,
+      "valid": 32,
+      "coverage": 14,
+      "minimum_bin_distance_mean": 1.4852507491532914,
+      "node_frames": 5308416,
+      "elapsed_us": 211867,
+      "process_cpu_ticks": 7,
+      "actions": [
+        4,
+        5,
+        11,
+        10,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 5
+      }
+    },
+    {
+      "seed": 306,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.242115215599842,
+      "node_frames": 5996544,
+      "elapsed_us": 234885,
+      "process_cpu_ticks": 7,
+      "actions": [
+        5,
+        9,
+        9,
+        4,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 307,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.6710042485937366,
+      "node_frames": 4915200,
+      "elapsed_us": 169764,
+      "process_cpu_ticks": 6,
+      "actions": [
+        8,
+        9,
+        6,
+        5,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 308,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 10,
+      "minimum_bin_distance_mean": 1.2960042485937369,
+      "node_frames": 4694016,
+      "elapsed_us": 200792,
+      "process_cpu_ticks": 7,
+      "actions": [
+        7,
+        5,
+        4,
+        11,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 309,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.7207654719451866,
+      "node_frames": 4988928,
+      "elapsed_us": 195366,
+      "process_cpu_ticks": 6,
+      "actions": [
+        4,
+        8,
+        9,
+        8,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 310,
+      "strategy": "Uniform",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 33,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.2674343997615818,
+      "node_frames": 7446528,
+      "elapsed_us": 189703,
+      "process_cpu_ticks": 8,
+      "actions": [
+        10,
+        5,
+        7,
+        5,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 1
+      }
+    }
+  ],
+  [
+    {
+      "seed": 301,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.428655342023266,
+      "node_frames": 4792320,
+      "elapsed_us": 151129,
+      "process_cpu_ticks": 6,
+      "actions": [
+        7,
+        6,
+        7,
+        7,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 302,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.2519303936493764,
+      "node_frames": 6094848,
+      "elapsed_us": 201683,
+      "process_cpu_ticks": 7,
+      "actions": [
+        7,
+        6,
+        7,
+        7,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 303,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.3662921672418236,
+      "node_frames": 5111808,
+      "elapsed_us": 165367,
+      "process_cpu_ticks": 6,
+      "actions": [
+        9,
+        7,
+        5,
+        8,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 304,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.4620576391870106,
+      "node_frames": 6365184,
+      "elapsed_us": 168987,
+      "process_cpu_ticks": 8,
+      "actions": [
+        7,
+        6,
+        7,
+        6,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 305,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 37,
+      "valid": 32,
+      "coverage": 14,
+      "minimum_bin_distance_mean": 1.4852507491532914,
+      "node_frames": 5308416,
+      "elapsed_us": 154499,
+      "process_cpu_ticks": 7,
+      "actions": [
+        4,
+        5,
+        11,
+        10,
+        7
+      ],
+      "reasons": {
+        "NoEdit": 5
+      }
+    },
+    {
+      "seed": 306,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 12,
+      "minimum_bin_distance_mean": 1.242115215599842,
+      "node_frames": 5996544,
+      "elapsed_us": 177119,
+      "process_cpu_ticks": 6,
+      "actions": [
+        5,
+        9,
+        9,
+        4,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 307,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.6710042485937366,
+      "node_frames": 4915200,
+      "elapsed_us": 66943,
+      "process_cpu_ticks": 4,
+      "actions": [
+        8,
+        9,
+        6,
+        5,
+        8
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 308,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 36,
+      "valid": 32,
+      "coverage": 10,
+      "minimum_bin_distance_mean": 1.2960042485937369,
+      "node_frames": 4694016,
+      "elapsed_us": 32453,
+      "process_cpu_ticks": 3,
+      "actions": [
+        7,
+        5,
+        4,
+        11,
+        9
+      ],
+      "reasons": {
+        "NoEdit": 4
+      }
+    },
+    {
+      "seed": 309,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 35,
+      "valid": 32,
+      "coverage": 11,
+      "minimum_bin_distance_mean": 1.7207654719451866,
+      "node_frames": 4988928,
+      "elapsed_us": 69284,
+      "process_cpu_ticks": 4,
+      "actions": [
+        4,
+        8,
+        9,
+        8,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 3
+      }
+    },
+    {
+      "seed": 310,
+      "strategy": "Mixture(0)",
+      "rendered": 32,
+      "audio_frames": 393216,
+      "proposals": 33,
+      "valid": 32,
+      "coverage": 13,
+      "minimum_bin_distance_mean": 1.2674343997615818,
+      "node_frames": 7446528,
+      "elapsed_us": 46121,
+      "process_cpu_ticks": 4,
+      "actions": [
+        10,
+        5,
+        7,
+        5,
+        6
+      ],
+      "reasons": {
+        "NoEdit": 1
+      }
+    }
+  ]
+]

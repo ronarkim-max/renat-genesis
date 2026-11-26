@@ -1,0 +1,118 @@
+   Compiling genesis-instrument v0.1.0 (/workspace/genesis-instrument/crates/genesis-instrument)
+   Compiling genesis-core v0.1.0 (/workspace/genesis-instrument/crates/genesis-core)
+   Compiling genesis-cli v0.1.0 (/workspace/genesis-instrument/crates/genesis-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 57.99s
+     Running unittests src/main.rs (target/debug/deps/genesis_cli-cd4f58b2a42a869b)
+
+running 1 test
+test preset::tests::edited_ecosystem_and_automation_survive_vst_preset_round_trip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src/lib.rs (target/debug/deps/genesis_core-b14a4aef717d4b81)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/composite.rs (target/debug/deps/composite-f51550d9678ba127)
+
+running 1 test
+test approval_binds_audio_and_nested_expansion_to_content ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+     Running tests/evolution.rs (target/debug/deps/evolution-ded84d3ac9511d7d)
+
+running 6 tests
+test acoustic_gates_and_rollback_leave_active_genome_intact ... ok
+test adopted_candidate_restores_with_undo_and_branches ... ok
+test arbitrary_identifiers_and_whole_donor_dependency_cones ... ok
+test lock_prevents_changes_to_upstream_and_bypass_connections ... ok
+test map_elites_recall_and_explicit_preferences_are_independent ... ok
+test generated_graphs_are_typed_repeatable_and_non_destructive ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.74s
+
+     Running tests/p0.rs (target/debug/deps/p0-a235ac838af83dbf)
+
+running 12 tests
+test benchmark_eight_voices ... ignored, release benchmark; run explicitly and report hardware
+test identified_noteoff_releases_the_matching_overlapping_voice ... ok
+test malformed_events_do_not_change_output_or_state ... ok
+test a440_and_release_at_supported_rates ... ok
+test pedal_fifo_repeated_notes_and_outdated_ids_after_steal ... ok
+test pedal_holds_only_key_up_voices_and_clears_on_panic ... ok
+test rejects_invalid_graphs_and_canonicalizes_permutations ... ok
+test polyphony_preserves_separate_state ... ok
+test seeded_noise_repeats_and_changes_with_seed ... ok
+test smoothed_steal_preserves_the_displaced_voice_at_the_event ... ok
+test stealing_releases_and_processing_do_not_allocate ... ok
+test repeat_and_block_partitions_are_sample_identical ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.55s
+
+     Running tests/synthesis.rs (target/debug/deps/synthesis-ffabb7f8dcd9cdd1)
+
+running 8 tests
+test accepts_family_contract_and_rejects_illegal_ranges_and_ports ... ok
+test dormant_subgraphs_keep_their_slots_but_do_not_consume_audio_ticks ... ok
+test feedback_creates_overtones_without_an_external_modulator ... ok
+test granular_uses_seeded_grain_onsets_and_modal_rings_after_impulse ... ok
+test every_family_changes_with_audio_excitation_and_timbre_and_replays_exactly ... ok
+test live_amp_override_targets_one_stable_envelope_id ... ok
+test highest_keys_and_rates_are_finite_for_every_family ... ok
+test spectral_stretch_moves_overtones_while_preserving_the_fundamental ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.14s
+
+     Running unittests src/lib.rs (target/debug/deps/genesis_instrument-4e6ccb3077b6508f)
+
+running 10 tests
+test ecology::tests::crossed_traits_are_reproducible_valid_and_affect_resources ... ok
+test ecology::tests::traits_respond_to_resources_on_the_sample_clock_and_replay ... ok
+test modulation::tests::matrix_is_sparse_and_bipolar ... ok
+test offspring_tests::change_topology_during_held_notes_and_reverse_without_retriggering ... ok
+test offspring_tests::graft_preserves_parent_graphs_and_reuses_typed_interfaces ... ok
+test tests::blend_and_gain_have_calibrated_endpoints ... ok
+test tests::each_solo_species_changes_from_its_neighbor_after_level_matching ... ok
+test tests::reset_matches_fresh_instance_with_restored_controls ... ok
+test tests::silence_after_release_on_all_supported_host_rate_extremes ... ok
+test colony::tests::real_population_birth_retirement_and_replay_preserve_ancestors ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.31s
+
+     Running tests/patches.rs (target/debug/deps/patches-84b9cb573196cc02)
+
+running 3 tests
+test edited_program_preserves_other_factory_slots_and_import_rejects_invalid_routes ... ok
+test performance_matrix_and_synthesis_controls_change_live_sound ... ok
+test all_programs_are_audible_coupled_structural_graphs_with_portable_recall ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.61s
+
+     Running tests/realtime.rs (target/debug/deps/realtime-4b29d24fa5beeec0)
+
+running 3 tests
+test profile_all_factory_programs_with_eight_notes ... ignored, explicit release profile; elapsed times are machine dependent
+test profile_coupled_instrument ... ignored, run explicitly in release and report the machine/scheduling conditions
+test render_switch_steal_release_reset_without_heap_traffic ... ok
+
+test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+   Doc-tests genesis_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests genesis_instrument
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Checking genesis-core v0.1.0 (/workspace/genesis-instrument/crates/genesis-core)
+    Checking genesis-instrument v0.1.0 (/workspace/genesis-instrument/crates/genesis-instrument)
+    Checking genesis-cli v0.1.0 (/workspace/genesis-instrument/crates/genesis-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.54s

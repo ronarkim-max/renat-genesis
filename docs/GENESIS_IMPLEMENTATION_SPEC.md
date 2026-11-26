@@ -1,5 +1,7 @@
 # GENESIS — 구현 명세 및 Codex 실행 계약 v0.1
 
+> 2026-11-27 KST 방향 수정. 연주 화면은 일반 VST 신스의 조작 방식을 따른다. 최신 [Issue #3](https://github.com/ronarkim-max/renat-genesis/issues/3) 및 [W0–W3 아키텍처 결정](ADR/0004-synthesis-ecosystems.md)을 이 문서와 함께 적용한다. 아래 v0.1은 원래 수용 기준과 이력을 보존한다.
+
 - 작성: 2026-11-27
 - 제품 정본: [GENESIS_DESIGN_SPEC.md](GENESIS_DESIGN_SPEC.md) 전문. 개발 규칙: [AGENTS.md](../AGENTS.md).
 - 상태: 구현 착수용 명세. 아직 소스·빌드·실제 호스트·청취 증거 없음.

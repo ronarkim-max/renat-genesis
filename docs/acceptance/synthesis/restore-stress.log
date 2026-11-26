@@ -1,0 +1,1 @@
+PASS 90 concurrent active restores across factory and 2 custom ecosystems, 1800 CRC and generation-coherent getState snapshots, 2466 128-frame callbacks at 48kHz.

@@ -2,7 +2,35 @@
 
 **프리셋을 공유하는 악기가 아니라 종을 공유하는 악기.**
 
-GENESIS는 인공생명, 진화형 DSP, 자기개선 탐색을 결합하는 독립 VST3 신디사이저 프로젝트다. 현재 듀엣 악기는 실행 가능한 DSP 유전자 두 개의 상호 변조와 한 쌍의 서브그래프 교배를 지원한다. 행동 그래프, 자율 번식, 사용자 선택과 독립적인 음향 발견은 후속 개발 목표다.
+GENESIS는 인공생명, 진화형 DSP, 자기개선 탐색을 결합하는 독립 VST3 신디사이저 프로젝트다. Linux VST3 개발판은 Duet과 서로 다른 여섯 생태계를 연주한다. 개체 사이의 신호 전달, 타입을 검사하는 그래프 교배, 편집된 생태계의 프로젝트 복원을 지원한다.
+
+## 실험 악기 0.3
+
+[Linux x86_64 VST3 다운로드](docs/acceptance/synthesis/Genesis-0.3-Linux-x86_64.zip) · [실제 플러그인 화면](docs/acceptance/synthesis/views/tidal-choir.png)
+
+같은 MIDI 키보드에서 합성법과 생태계를 바꾸고, Shape와 Coupling으로 발음과 개체 간 변조를 조작한다. Parent/Offspring은 선택한 생태계의 두 구조를 비교한다. 새 세대를 만들려면 Breed를 누르고, 준비되면 Adopt child를 누른다. Undo로 직전 생태계를 복원한다. 각 데모는 SDK 호스트에 실제 플러그인을 로드해 연주한 파일이다.
+
+| 패치 | 실제 연주 |
+|---|---|
+| Alloy Strike | [FLAC](docs/acceptance/synthesis/01-alloy-strike.flac) · [MIDI](docs/acceptance/synthesis/01-alloy-strike.mid) |
+| Grain Veil | [FLAC](docs/acceptance/synthesis/02-grain-veil.flac) · [MIDI](docs/acceptance/synthesis/02-grain-veil.mid) |
+| Rift Bass | [FLAC](docs/acceptance/synthesis/03-rift-bass.flac) · [MIDI](docs/acceptance/synthesis/03-rift-bass.mid) |
+| Feedback Bloom | [FLAC](docs/acceptance/synthesis/04-feedback-bloom.flac) · [MIDI](docs/acceptance/synthesis/04-feedback-bloom.mid) |
+| Prism Lead | [FLAC](docs/acceptance/synthesis/05-prism-lead.flac) · [MIDI](docs/acceptance/synthesis/05-prism-lead.mid) |
+| Tidal Choir | [FLAC](docs/acceptance/synthesis/06-tidal-choir.flac) · [MIDI](docs/acceptance/synthesis/06-tidal-choir.mid) |
+
+편집 가능한 전체 생태계와 새 자식을 VST3 프리셋으로 만들 수 있다. 같은 경로로 다시 저장하면 출력 파일을 보호하기 위해 오류를 반환한다.
+
+```sh
+cargo build --release -p genesis-cli
+target/release/genesis-cli patch export 1 > alloy.json
+target/release/genesis-cli patch breed alloy.json 42 alloy-child.json
+target/release/genesis-cli preset pack alloy-child.json alloy-child.vstpreset
+target/release/genesis-cli preset unpack alloy-child.vstpreset reopened.json
+```
+
+[현재 수용 결과](docs/acceptance/synthesis/README.md) · [개발 방향과 연구 근거](docs/ADR/0004-synthesis-ecosystems.md)
+
 
 ## 문서
 - [제품 비전 및 기술 설계 v0.1](docs/GENESIS_DESIGN_SPEC.md) — 전체 원문, 기술 설계, P0–P6 로드맵, 수용 기준 및 선행 연구.

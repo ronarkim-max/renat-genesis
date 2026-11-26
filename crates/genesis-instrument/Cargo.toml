@@ -9,3 +9,4 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 genesis-core = { path = "../genesis-core" }
 serde_json = "=1.0.145"
+serde = { version = "=1.0.228", features = ["derive"] }

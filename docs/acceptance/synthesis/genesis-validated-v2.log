@@ -1,0 +1,4 @@
+RoundRobin: median_bins=14.0 total_bins=140 valid_fraction=0.9040 node_frames=58662912
+Uniform: median_bins=12.0 total_bins=120 valid_fraction=0.9040 node_frames=55713792
+TrainedMixture: median_bins=12.0 total_bins=120 valid_fraction=0.9040 node_frames=55713792
+training winner=0 [1, 1, 1, 1, 1] heldout criterion passed=false active=0

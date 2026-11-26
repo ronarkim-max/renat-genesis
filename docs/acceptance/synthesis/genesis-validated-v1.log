@@ -1,0 +1,4 @@
+RoundRobin: median_bins=14.0 overall_valid=0.9357 total_node_frames=58195968 us=501704
+Uniform: median_bins=13.0 overall_valid=0.9329 total_node_frames=56967168 us=466030
+Learned: median_bins=10.5 overall_valid=0.8163 total_node_frames=39419904 us=352944
+heldout criterion passed=false; cost gate uses conservative graph-node × frame budget; actual wall time reported separately

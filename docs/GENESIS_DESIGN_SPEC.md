@@ -1,5 +1,7 @@
 # RENAT : GENESIS — 제품 비전 및 기술 설계
 
+> 2026-11-27 KST 방향 수정. 연주 화면은 일반 VST 신스의 조작 방식을 따른다. 최신 [Issue #3](https://github.com/ronarkim-max/renat-genesis/issues/3) 및 [W0–W3 아키텍처 결정](ADR/0004-synthesis-ecosystems.md)을 이 문서와 함께 적용한다. 아래 v0.1은 원래 수용 기준과 이력을 보존한다.
+
 - 문서 버전: 0.1 / 2026-11-27
 - 상태: 개념 설계 및 개발 제안. 구현·빌드·청취 검증 전.
 - 사용자 확정 방향: 인공생명과 자기개선을 결합한 VST 플러그인. Ableton Live에서 일반 음악 제작에 독립적으로 사용 가능하며 Renat Table에서도 호환되어야 한다.

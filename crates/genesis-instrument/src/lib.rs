@@ -1,8 +1,16 @@
-//! Factory program v1. Both sides of the pair are standard Genome graphs, with
-//! an explicit Neighbor source at the modulation port. Keep these versioned
-//! programs available when introducing new ones for project recall.
+//! Host-independent instrument bank. Editable populations share the typed
+//! graph compiler, voice engine and sample-clocked ecology. Legacy Duet v1
+//! retains its original genomes, routing arithmetic and crossover for recall.
+pub mod bank;
+pub mod colony;
+pub mod ecology;
 mod ffi;
+mod instrument;
 pub mod lineage;
+mod modulation;
+mod patch_dsp;
+mod patch_ffi;
+pub use instrument::{Instrument, CONTROL_DEFAULTS, PROGRAM_NAMES};
 
 use genesis_core::{
     dsp::{Engine, Midi},
@@ -74,7 +82,7 @@ pub fn factory_programs() -> Option<FactoryPrograms> {
     })
 }
 
-pub struct Instrument {
+struct Duet {
     engines: [Engine; 3],
     previous: [f32; 2],
     controls: [Ramp; 4],
@@ -82,7 +90,7 @@ pub struct Instrument {
     started: bool,
 }
 
-impl Instrument {
+impl Duet {
     /// Called at setup. All parsing, graph scheduling and heap allocation take
     /// place here. The fixed seed is part of the factory program version.
     pub fn new(rate: u32) -> Option<Self> {
@@ -136,10 +144,6 @@ impl Instrument {
         for engine in &mut self.engines {
             engine.sustain(down);
         }
-    }
-
-    pub fn midi(&mut self, midi: Midi) {
-        self.midi_with_id(midi, -1);
     }
 
     pub fn midi_with_id(&mut self, midi: Midi, note_id: i32) {
