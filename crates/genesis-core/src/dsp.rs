@@ -1,4 +1,7 @@
-use crate::ir::{Operator, Plan, MAX_NODES};
+mod families;
+
+use crate::ir::{NodeId, Operator, Plan, MAX_NODES};
+use families::{Memory, Tables};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
@@ -48,6 +51,10 @@ struct Voice {
     note: u8,
     note_id: i32,
     hz: f32,
+    base_hz: f32,
+    target_hz: f32,
+    glide_step: f32,
+    glide_remaining: u32,
     velocity: f32,
     serial: u64,
     held: bool,
@@ -65,6 +72,10 @@ impl Default for Voice {
             note: 0,
             note_id: -1,
             hz: 0.0,
+            base_hz: 0.0,
+            target_hz: 0.0,
+            glide_step: 0.0,
+            glide_remaining: 0,
             velocity: 0.0,
             serial: 0,
             held: false,
@@ -76,6 +87,15 @@ impl Default for Voice {
             scratch: [0.0; MAX_NODES],
         }
     }
+}
+
+// Only stateful synthesis-family nodes reserve this per-voice memory. Legacy
+// plans have empty vectors; note-on, reset and graph execution never resize.
+type VoiceFamilies = Vec<Memory>;
+struct ModelSetup {
+    tables: &'static Tables,
+    slots: [usize; MAX_NODES],
+    timbre: f32,
 }
 
 impl Voice {
@@ -97,10 +117,13 @@ impl Voice {
         rate: f32,
         filter_coefficients: &[f32; MAX_NODES],
         neighbor: f32,
+        family: &mut [Memory],
+        models: &ModelSetup,
     ) -> [f32; 2] {
         let age = self.elapsed as f32 / rate;
         let release_age = self.release_elapsed as f32 / rate;
-        for (index, instruction) in plan.instructions.iter().enumerate() {
+        for instruction in plan.active() {
+            let index = instruction.slot;
             let [a, b] = instruction.inputs.map(|source| self.scratch[source]);
             let state = &mut self.state[index];
             let value = match instruction.operator {
@@ -135,6 +158,22 @@ impl Voice {
                 Operator::Add => a + b,
                 Operator::Mix => 0.5 * (a + b),
                 Operator::PhaseMod { radians } => (TAU * phase(state, a, rate) + b * radians).sin(),
+                op @ (Operator::FeedbackFm { .. }
+                | Operator::Granular { .. }
+                | Operator::Modal { .. }
+                | Operator::Spectral { .. }
+                | Operator::Chaos { .. }
+                | Operator::WavefoldTable { .. }) => models.tables.tick(
+                    &mut family[models.slots[index]],
+                    op,
+                    families::Input {
+                        hz: a,
+                        signal: b,
+                        rate,
+                        timbre: models.timbre,
+                    },
+                    &mut state.rng,
+                ),
                 Operator::LowPass { .. } => {
                     state.value += (a - state.value) * filter_coefficients[index];
                     state.value = flush(state.value);
@@ -186,10 +225,15 @@ fn noise(state: &mut u64) -> f32 {
 
 pub struct Engine {
     plan: Plan,
+    models: ModelSetup,
+    family_voices: [VoiceFamilies; VOICES],
     rate: f32,
     seed: u64,
     voices: [Voice; VOICES],
     serial: u64,
+    pitch_ratio: f32,
+    glide_frames: u32,
+    last_note_hz: Option<f32>,
     release_frames: u32,
     guarded_samples: u64,
     steal_residual: [f32; 2],
@@ -205,12 +249,36 @@ impl Engine {
         }
         let rate = sample_rate as f32;
         let mut filter_coefficients = [0.0; MAX_NODES];
-        for (index, instruction) in plan.instructions.iter().enumerate() {
+        let mut model_count = 0;
+        let mut slots = [0; MAX_NODES];
+        for instruction in plan.active() {
+            let index = instruction.slot;
+            if matches!(
+                instruction.operator,
+                Operator::FeedbackFm { .. }
+                    | Operator::Granular { .. }
+                    | Operator::Modal { .. }
+                    | Operator::Spectral { .. }
+                    | Operator::Chaos { .. }
+                    | Operator::WavefoldTable { .. }
+            ) {
+                slots[index] = model_count;
+                model_count += 1;
+            }
             if let Operator::LowPass { hz } = instruction.operator {
                 filter_coefficients[index] = 1.0 - (-TAU * hz / rate).exp();
             }
         }
         Ok(Self {
+            pitch_ratio: 1.0,
+            glide_frames: 0,
+            last_note_hz: None,
+            models: ModelSetup {
+                tables: Tables::shared(),
+                slots,
+                timbre: 0.0,
+            },
+            family_voices: std::array::from_fn(|_| vec![Memory::default(); model_count]),
             release_frames: (rate * plan.release_seconds).ceil() as u32,
             rate,
             plan,
@@ -235,11 +303,33 @@ impl Engine {
 
     /// Reset at a host discontinuity, retaining the allocated plan and coefficients.
     pub fn reset(&mut self) {
+        self.last_note_hz = None;
         self.voices.fill(Voice::default());
+        for states in &mut self.family_voices {
+            states.fill(Memory::default());
+        }
         self.steal_residual = [0.0; 2];
         self.pedal_down = false;
         self.serial = 0;
         self.guarded_samples = 0;
+    }
+
+    /// Retune held and releasing voices without restarting their phase or envelopes.
+    pub fn set_pitch_ratio(&mut self, ratio: f32) {
+        if ratio.is_finite() && (0.125..=8.0).contains(&ratio) && ratio != self.pitch_ratio {
+            self.pitch_ratio = ratio;
+            for voice in &mut self.voices {
+                voice.hz = voice.base_hz * ratio;
+            }
+        }
+    }
+
+    /// New notes glide from the previous strike on this instrument. A chord's
+    /// simultaneous strikes follow MIDI event order. Existing slides finish on time.
+    pub fn set_glide(&mut self, seconds: f32) {
+        if seconds.is_finite() {
+            self.glide_frames = (seconds.clamp(0.0, 2.0) * self.rate).round() as u32;
+        }
     }
 
     pub fn active_voices(&self) -> usize {
@@ -248,6 +338,50 @@ impl Engine {
 
     pub fn guarded_samples(&self) -> u64 {
         self.guarded_samples
+    }
+
+    /// Offset the authored family timbre within its declared parameter range.
+    pub fn set_timbre(&mut self, value: f32) {
+        if value.is_finite() {
+            self.models.timbre = value.clamp(-1.0, 1.0);
+        }
+    }
+
+    /// Override one prepared ADSR by stable node ID, leaving excitation and
+    /// modulation envelopes independent. Changing release updates sounding tails.
+    pub fn set_amp_envelope(&mut self, node_id: NodeId, envelope: [f32; 4]) -> bool {
+        let [attack, decay, sustain, release] = envelope;
+        let op = Operator::Adsr {
+            attack,
+            decay,
+            sustain,
+            release,
+        };
+        if !op.parameters_valid() {
+            return false;
+        }
+        let Some(existing) = self.plan.instructions.iter_mut().find(|instruction| {
+            instruction.node_id == node_id && matches!(instruction.operator, Operator::Adsr { .. })
+        }) else {
+            return false;
+        };
+        if existing.operator == op {
+            return true;
+        }
+        existing.operator = op;
+        let mut longest = 0.0_f32;
+        for instruction in &self.plan.instructions {
+            if let Operator::Adsr { release, .. } = instruction.operator {
+                longest = longest.max(release);
+            }
+        }
+        self.release_frames = (longest * self.rate).ceil() as u32;
+        for voice in &mut self.voices {
+            if !voice.held && voice.remaining > 0 {
+                voice.remaining = self.release_frames.saturating_sub(voice.release_elapsed);
+            }
+        }
+        true
     }
 
     pub fn sustain(&mut self, down: bool) {
@@ -291,8 +425,23 @@ impl Engine {
                     }
                 }
                 self.serial = self.serial.wrapping_add(1);
+                let target_hz = 440.0 * 2.0_f32.powf((f32::from(note) - 69.0) / 12.0);
+                let start_hz = if self.glide_frames > 0 {
+                    self.last_note_hz.unwrap_or(target_hz)
+                } else {
+                    target_hz
+                };
+                self.last_note_hz = Some(target_hz);
                 let mut voice = Voice {
-                    hz: 440.0 * 2.0_f32.powf((f32::from(note) - 69.0) / 12.0),
+                    hz: start_hz * self.pitch_ratio,
+                    base_hz: start_hz,
+                    target_hz,
+                    glide_remaining: if start_hz == target_hz {
+                        0
+                    } else {
+                        self.glide_frames
+                    },
+                    glide_step: (target_hz - start_hz) / self.glide_frames.max(1) as f32,
                     velocity: f32::from(velocity) / 127.0,
                     note,
                     note_id,
@@ -307,6 +456,7 @@ impl Engine {
                         ^ self.seed;
                     state.rng = if key == 0 { 0x94d0_49bb_1331_11eb } else { key };
                 }
+                self.family_voices[slot].fill(Memory::default());
                 self.voices[slot] = voice;
             }
             Midi::NoteOff { note } | Midi::NoteOn { note, .. } => {
@@ -347,9 +497,25 @@ impl Engine {
         for residual in &mut self.steal_residual {
             *residual = flush(*residual * self.steal_decay);
         }
-        for voice in &mut self.voices {
+        for (voice_index, voice) in self.voices.iter_mut().enumerate() {
             if voice.active() {
-                let stereo = voice.tick(&self.plan, self.rate, &self.filter_coefficients, neighbor);
+                if voice.glide_remaining > 0 {
+                    voice.glide_remaining -= 1;
+                    voice.base_hz = if voice.glide_remaining == 0 {
+                        voice.target_hz
+                    } else {
+                        voice.base_hz + voice.glide_step
+                    };
+                    voice.hz = voice.base_hz * self.pitch_ratio;
+                }
+                let stereo = voice.tick(
+                    &self.plan,
+                    self.rate,
+                    &self.filter_coefficients,
+                    neighbor,
+                    &mut self.family_voices[voice_index],
+                    &self.models,
+                );
                 sum[0] += stereo[0];
                 sum[1] += stereo[1];
             }

@@ -1,0 +1,22 @@
+program_a	program_b	common_midi_normalized_difference_rms	normalized_spectral_cosine
+Alloy Strike	Duet	1.74346	0.955525
+Grain Veil	Duet	1.20868	0.915322
+Grain Veil	Alloy Strike	1.55697	0.93919
+Rift Bass	Duet	0.940594	0.874853
+Rift Bass	Alloy Strike	1.52549	0.93379
+Rift Bass	Grain Veil	1.22003	0.896465
+Feedback Bloom	Duet	1.29906	0.88635
+Feedback Bloom	Alloy Strike	1.39415	0.957621
+Feedback Bloom	Grain Veil	1.43789	0.873516
+Feedback Bloom	Rift Bass	1.05397	0.926519
+Prism Lead	Duet	0.870905	0.92213
+Prism Lead	Alloy Strike	1.79436	0.96277
+Prism Lead	Grain Veil	1.14484	0.906731
+Prism Lead	Rift Bass	0.950093	0.918158
+Prism Lead	Feedback Bloom	1.31442	0.961772
+Tidal Choir	Duet	1.01798	0.913426
+Tidal Choir	Alloy Strike	1.63038	0.977864
+Tidal Choir	Grain Veil	1.1486	0.907038
+Tidal Choir	Rift Bass	1.0899	0.935676
+Tidal Choir	Feedback Bloom	1.26503	0.941683
+Tidal Choir	Prism Lead	1.0034	0.94616

@@ -1,5 +1,7 @@
 # GENESIS 수용 조건 기록
 
+현재 0.3 통합판의 P0–P6 판정과 실측은 [최신 검증 기록](synthesis/README.md)에 있다. 아래 표는 P0 및 Duet 당시의 기준선이다.
+
 기준 커밋 `000f88e6be245f7ae699bbb5bea3c1368a51245d`. 아래 구현 증거는 이 문서를 포함하는 P0 변경 세트 기준이다. Linux x86_64, Intel Xeon Platinum 8573C, Rust 1.85.1.
 
 | ID | 판정 | 구현 및 증거 |

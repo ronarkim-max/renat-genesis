@@ -48,6 +48,24 @@ pub enum Operator {
     PhaseMod {
         radians: f32,
     },
+    FeedbackFm {
+        feedback: f32,
+    },
+    Granular {
+        grain_ms: f32,
+    },
+    Modal {
+        decay: f32,
+    },
+    Spectral {
+        stretch: f32,
+    },
+    Chaos {
+        instability: f32,
+    },
+    WavefoldTable {
+        shape: f32,
+    },
     LowPass {
         hz: f32,
     },
@@ -63,7 +81,13 @@ impl Operator {
             Self::Gain { .. } | Self::LowPass { .. } => &[Audio],
             Self::Vca => &[Audio, UnitInterval],
             Self::Mix | Self::Add | Self::Ring => &[Audio, Audio],
-            Self::PhaseMod { .. } => &[Hertz, Audio],
+            Self::PhaseMod { .. }
+            | Self::FeedbackFm { .. }
+            | Self::Granular { .. }
+            | Self::Modal { .. }
+            | Self::Spectral { .. }
+            | Self::Chaos { .. }
+            | Self::WavefoldTable { .. } => &[Hertz, Audio],
         }
     }
 
@@ -91,6 +115,12 @@ impl Operator {
                     && duration(release)
                     && (0.0..=1.0).contains(&sustain)
             }
+            Self::FeedbackFm { feedback: value }
+            | Self::Spectral { stretch: value }
+            | Self::Chaos { instability: value }
+            | Self::WavefoldTable { shape: value } => (0.0..=1.0).contains(&value),
+            Self::Granular { grain_ms } => (8.0..=200.0).contains(&grain_ms),
+            Self::Modal { decay } => (0.02..=3.0).contains(&decay),
             Self::Gain { linear } => (0.0..=2.0).contains(&linear),
             Self::PhaseMod { radians } => (0.0..=8.0).contains(&radians),
             Self::LowPass { hz } => (10.0..=20_000.0).contains(&hz),
@@ -150,6 +180,9 @@ pub enum CompileError {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Instruction {
+    // Original topological slot for state, scratch and deterministic seeding.
+    pub slot: usize,
+    pub node_id: NodeId,
     pub operator: Operator,
     pub inputs: [usize; 2],
 }
@@ -157,8 +190,20 @@ pub(crate) struct Instruction {
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub(crate) instructions: Vec<Instruction>,
+    live_len: usize,
     pub(crate) stereo: [usize; 2],
     pub(crate) release_seconds: f32,
+}
+
+impl Plan {
+    /// Nodes with a dependency path to at least one audible channel.
+    pub fn active_nodes(&self) -> usize {
+        self.live_len
+    }
+
+    pub(crate) fn active(&self) -> &[Instruction] {
+        &self.instructions[..self.live_len]
+    }
 }
 
 pub fn compile(genome: &Genome) -> Result<Plan, CompileError> {
@@ -242,13 +287,32 @@ pub fn compile(genome: &Genome) -> Result<Plan, CompileError> {
         }
         schedule[slot] = Some(instructions.len());
         instructions.push(Instruction {
+            slot: instructions.len(),
+            node_id: nodes[slot].id,
             operator,
             inputs: inputs[slot].map(|source| source.and_then(|i| schedule[i]).unwrap_or(0)),
         });
     }
+    let stereo = stereo.map(|slot| schedule[slot].expect("all nodes are scheduled"));
+    let mut live = [false; MAX_NODES];
+    for slot in stereo {
+        live[slot] = true;
+    }
+    for instruction in instructions.iter().rev() {
+        if live[instruction.slot] {
+            for &source in &instruction.inputs[..instruction.operator.inputs().len()] {
+                live[source] = true;
+            }
+        }
+    }
+    // Stable partition retains the validated topological order. Keep dormant
+    // definitions available for parameter lookup and the original tail policy.
+    let live_len = live.iter().filter(|&&used| used).count();
+    instructions.sort_by_key(|instruction| !live[instruction.slot]);
     Ok(Plan {
+        live_len,
         instructions,
-        stereo: stereo.map(|slot| schedule[slot].expect("all nodes are scheduled")),
+        stereo,
         release_seconds,
     })
 }

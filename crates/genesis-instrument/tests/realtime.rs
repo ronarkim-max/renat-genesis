@@ -59,6 +59,15 @@ fn render_switch_steal_release_reset_without_heap_traffic() {
     for _ in 0..512 {
         black_box(instrument.frame());
     }
+    for program in 1..=6 {
+        instrument.set_parameter(4, program as f32 / 6.0);
+        instrument.set_parameter(18, 0.85);
+        instrument.set_parameter(3, (program % 2) as f32);
+        // Includes both fade boundaries and held-note migration into the new population.
+        for _ in 0..1024 {
+            black_box(instrument.frame());
+        }
+    }
     instrument.midi(Midi::AllNotesOff);
     for _ in 0..256 {
         black_box(instrument.frame());
@@ -85,4 +94,39 @@ fn profile_coupled_instrument() {
     println!("48kHz/128/8 MIDI voices, 3 simultaneous Genome plans, 3750 offline blocks: p99={} ns p99.9={} ns max={} ns misses={}",
         durations[(BLOCKS*99).div_ceil(100)-1], durations[(BLOCKS*999).div_ceil(1000)-1], durations[BLOCKS-1],
         durations.iter().filter(|&&duration| duration * 48_000 > 128_000_000_000).count());
+}
+
+#[test]
+#[ignore = "explicit release profile; elapsed times are machine dependent"]
+fn profile_all_factory_programs_with_eight_notes() {
+    const PAGES: usize = 750;
+    let mut instrument = Instrument::new(48_000).unwrap();
+    for (program, name) in genesis_instrument::PROGRAM_NAMES.iter().enumerate() {
+        instrument.reset();
+        instrument.set_parameter(4, program as f32 / 6.0);
+        play_chord(&mut instrument);
+        let mut durations = [0u128; PAGES];
+        // Warm the patch for a quarter second before sampling two seconds.
+        for _ in 0..12_000 {
+            black_box(instrument.frame());
+        }
+        for slot in &mut durations {
+            let before = Instant::now();
+            for _ in 0..128 {
+                black_box(instrument.frame());
+            }
+            *slot = before.elapsed().as_nanos();
+        }
+        durations.sort_unstable();
+        let over = durations
+            .iter()
+            .filter(|&&ns| ns * 48_000 > 128_000_000_000)
+            .count();
+        println!(
+            "{name} @48k/128/8, 750 blocks, p99={}us p99.9={}us max={}us over={over}",
+            durations[(PAGES * 99).div_ceil(100) - 1] / 1000,
+            durations[(PAGES * 999).div_ceil(1000) - 1] / 1000,
+            durations[PAGES - 1] / 1000
+        );
+    }
 }

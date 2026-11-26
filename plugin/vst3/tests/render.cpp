@@ -3,6 +3,7 @@
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "public.sdk/source/common/memorystream.h"
+#include "public.sdk/source/vst/vstpresetfile.h"
 #include "public.sdk/source/vst/hosting/eventlist.h"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "public.sdk/source/vst/hosting/module.h"
@@ -17,6 +18,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iomanip>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 #ifdef __linux__
@@ -29,6 +32,12 @@ using namespace Steinberg::Vst;
 namespace {
 constexpr int rate = 48000;
 constexpr int block = 128;
+constexpr int controlCount = 22;
+constexpr ParamID programId = 4;
+
+bool isContinuous(ParamID id) {
+    return id < controlCount && id != 3 && id != programId && id != 16 && id != 17;
+}
 using Frame = std::array<float, 2>;
 using Audio = std::vector<Frame>;
 
@@ -154,11 +163,11 @@ struct Plugin {
         output.numChannels = 2;
         output.channelBuffers32 = channels;
         EventList events;
-        ParameterChanges changes(4);
+        ParameterChanges changes(controlCount + 3);
         // The score uses step automation. VST3 continuous queues interpolate
         // between points, so each step needs a held-value anchor one sample
         // before its target (unless the target is the block's first sample).
-        std::array<double, 4> prior{};
+        std::array<double, controlCount> prior{};
         for (ParamID id = 0; id < prior.size(); ++id)
             prior[id] = controller->getParamNormalized(id);
         std::size_t n = 0, p = 0;
@@ -187,7 +196,7 @@ struct Plugin {
                 auto* queue = changes.addParameterData(item.parameter, index);
                 require(queue != nullptr, "create automation queue");
                 const int offset = item.frame - start;
-                if (item.parameter < 3 && offset > 0)
+                if (isContinuous(item.parameter) && offset > 0)
                     require(queue->addPoint(offset - 1, prior[item.parameter], index) == kResultOk,
                             "add step anchor");
                 require(queue->addPoint(offset, item.value, index) == kResultOk, "add automation point");
@@ -262,7 +271,386 @@ void writeWave(const std::filesystem::path& path, const Audio& audio) {
     out.close();
 }
 
-void test(const std::string& bundle, const std::filesystem::path& destination, bool soak) {
+// The published RGSI v1 preset from the four-bar demo (0.48, 0.69, 0.61,
+// Offspring), recorded independently of the current serializer.
+std::array<unsigned char, 16> legacyDemoState{
+    'R','G','S','I',1,1,0,0,0,0x53,0x07,0x75,0xa8,0xd0,0x4e,0x19};
+
+constexpr const char* bankNames[]{"Duet", "Alloy Strike", "Grain Veil", "Rift Bass",
+                                  "Feedback Bloom", "Prism Lead", "Tidal Choir"};
+constexpr const char* stems[]{"00-duet", "01-alloy-strike", "02-grain-veil", "03-rift-bass",
+                               "04-feedback-bloom", "05-prism-lead", "06-tidal-choir"};
+
+void addNote(Score& score, int start, int duration, int key, int velocity) {
+    const int noteId = static_cast<int>(score.notes.size()) / 2;
+    score.notes.push_back({start, key, velocity, noteId});
+    score.notes.push_back({start + duration, key, 0, noteId});
+}
+
+Score factoryScore(int program) {
+    // At 120 BPM, one sample is one SMF tick at 24,000 PPQ.
+    constexpr int beat = rate / 2;
+    Score result{0, {}, {}};
+    auto add = [&](int start, int duration, int key, int velocity) {
+        addNote(result, 37 + start, duration, key, velocity);
+    };
+    switch (program) {
+    case 1: { // Interlocking pitched metal strikes and softer ghost notes.
+        const int keys[]{43, 74, 57, 69, 55, 79, 62, 74, 47, 69, 57, 81};
+        const int offsets[]{0, 3, 4, 6, 8, 11, 12, 15, 16, 19, 22, 26};
+        for (int i=0;i<12;++i)
+            add(offsets[i]*beat/4, beat/4, keys[i], i%3 == 0 ? 115 : 63 + (i%4)*6);
+        break;
+    }
+    case 2: // Granular cloud with overlapping sevenths, a low root and quiet entries.
+        add(0, 6*beat, 50, 78); add(beat/2, 5*beat, 64, 64);
+        add(beat, 4*beat, 72, 55); add(3*beat, 4*beat, 69, 73);
+        add(5*beat, 3*beat, 57, 89); break;
+    case 3: {
+        const int keys[]{38,38,50,41,38,45,36,48,43,38,33,38};
+        const int ticks[]{0,3,5,8,12,14,16,17,20,24,27,28};
+        for (int i=0;i<12;++i)
+            add(ticks[i]*beat/4, (i%4 == 0 ? 3 : 1)*beat/5, keys[i], 108-(i%3)*14);
+        break;
+    }
+    case 4: // A low open fifth and an upper partial arrive before the drone releases.
+        add(0, 8*beat, 38, 91); add(beat, 7*beat, 45, 75);
+        add(3*beat, 4*beat, 64, 64); break;
+    case 5: {
+        const int melody[]{74,76,81,79,74,69,71,76,83};
+        const int eighths[]{0,1,4,6,9,10,12,14,16};
+        for (int i=0;i<9;++i)
+            add(eighths[i]*beat/2, (i%3 == 2 ? 3 : 1)*beat/4, melody[i], 87+(i%3)*11);
+        break;
+    }
+    case 6: {
+        const int chords[2][4]{{50,57,60,67},{46,53,60,65}};
+        for (int section=0;section<2;++section)
+            for (int voice=0;voice<4;++voice)
+                add(section*4*beat + voice*713, 4*beat - beat/4, chords[section][voice], 68+voice*5);
+        break;
+    }
+    default: throw std::runtime_error("unknown program");
+    }
+    std::stable_sort(result.notes.begin(), result.notes.end(),
+                     [](const Note& a,const Note& b){ return a.frame < b.frame; });
+    result.length = result.notes.back().frame + 3*rate;
+    return result;
+}
+
+void writeMusic(const std::filesystem::path& path, const Score& music) {
+    // Format-0 Standard MIDI File. Default tempo is 120 BPM. PPQ=24000,
+    // so the host track reproduces these sample positions at 48 kHz.
+    std::vector<unsigned char> track;
+    auto delta = [&](unsigned ticks) {
+        std::array<unsigned char,4> groups{};
+        size_t n=0;
+        do {
+            groups[n++] = static_cast<unsigned char>(ticks & 0x7f);
+            ticks >>= 7;
+        } while (ticks && n < groups.size());
+        while (n) {
+            --n;
+            track.push_back(groups[n] | (n ? 0x80 : 0));
+        }
+    };
+    int previous=0;
+    for (const auto& note : music.notes) {
+        delta(note.frame - previous);
+        previous=note.frame;
+        track.push_back(note.velocity ? 0x90 : 0x80);
+        track.push_back(static_cast<unsigned char>(note.key));
+        track.push_back(static_cast<unsigned char>(note.velocity));
+    }
+    delta(music.length - previous);
+    track.insert(track.end(), {0xff,0x2f,0x00});
+    std::ofstream out(path, std::ios::binary);
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    const unsigned char header[]{'M','T','h','d',0,0,0,6,0,0,0,1,0x5d,0xc0,'M','T','r','k'};
+    out.write(reinterpret_cast<const char*>(header),sizeof(header));
+    auto length=static_cast<uint32_t>(track.size());
+    for(int shift:{24,16,8,0}) out.put(static_cast<char>(length>>shift));
+    out.write(reinterpret_cast<const char*>(track.data()),track.size());
+}
+
+struct LevelsMeasured {
+    double peak=0.;
+    double rms=0.;
+};
+
+LevelsMeasured measure(const Audio& audio) {
+    LevelsMeasured m;
+    for (const auto& f:audio) {
+        for(double v:f) {
+            require(std::isfinite(v),"non-finite output");
+            m.rms+=v*v;
+            m.peak=std::max(m.peak,std::abs(v));
+        }
+    }
+    m.rms=std::sqrt(m.rms/(audio.size()*2.));
+    return m;
+}
+
+// Each signal is RMS-normalized over the same note battery before comparison.
+double normalizedDistance(const Audio& a, const Audio& b) {
+    require(a.size()==b.size(),"unequal comparison durations");
+    const double ra=measure(a).rms, rb=measure(b).rms;
+    require(ra>1e-6 && rb>1e-6,"silent comparison input");
+    double sum=0.;
+    for(size_t i=0;i<a.size();++i)
+        for(int c=0;c<2;++c) {
+            const double delta=a[i][c]/ra-b[i][c]/rb;
+            sum+=delta*delta;
+        }
+    return std::sqrt(sum/(a.size()*2.));
+}
+
+// Hann-windowed average power spectrum from six short windows across the
+// common note battery. Unit norm removes the overall signal gain.
+std::array<double, 513> spectrum(const Audio& audio) {
+    constexpr int length = 1024;
+    constexpr double tau = 6.2831853071795864769;
+    std::array<double, length / 2 + 1> bins{};
+    std::array<double, length> hann{};
+    for (int n = 0; n < length; ++n)
+        hann[n] = 0.5 - 0.5 * std::cos(tau * n / (length - 1));
+    for (size_t bin = 0; bin < bins.size(); ++bin) {
+        const double coefficient = 2 * std::cos(tau * bin / length);
+        for (int start : {512, 4096, 8192, 16384, 24576, 32768}) {
+            for (int channel = 0; channel < 2; ++channel) {
+                double prev = 0., older = 0.;
+                for (int n = 0; n < length; ++n) {
+                    const double current = audio[start + n][channel] * hann[n] + coefficient * prev - older;
+                    older = prev;
+                    prev = current;
+                }
+                bins[bin] += std::max(0., prev * prev + older * older - coefficient * prev * older);
+            }
+        }
+        bins[bin] = std::sqrt(bins[bin]);
+    }
+    const double norm = std::sqrt(std::inner_product(bins.begin(), bins.end(), bins.begin(), 0.));
+    require(norm > 0., "no energy in descriptor windows");
+    for (auto& value : bins) value /= norm;
+    return bins;
+}
+
+void writeStateFile(const std::filesystem::path& path,MemoryStream& stream) {
+    std::ofstream out(path,std::ios::binary);
+    out.exceptions(std::ios::badbit|std::ios::failbit);
+    out.write(stream.getData(),stream.getSize());
+}
+
+void checkRejectedState(Plugin& plugin, MemoryStream& valid, std::vector<char> bytes) {
+    std::array<double, controlCount> prior{};
+    for (ParamID id = 0; id < prior.size(); ++id)
+        prior[id] = plugin.controller->getParamNormalized(id);
+    MemoryStream malformed(bytes.data(),bytes.size());
+    require(plugin.component->setState(&malformed)!=kResultOk,"malformed processor state accepted");
+    require(malformed.seek(0,IBStream::kIBSeekSet,nullptr)==kResultOk,"rewind malformed state");
+    require(plugin.controller->setComponentState(&malformed)!=kResultOk,"malformed controller state accepted");
+    for (ParamID id = 0; id < prior.size(); ++id)
+        require(plugin.controller->getParamNormalized(id) == prior[id], "rejected state changed controller");
+    MemoryStream after;
+    require(plugin.component->getState(&after)==kResultOk && after.getSize()==valid.getSize() &&
+            std::equal(valid.getData(),valid.getData()+valid.getSize(),after.getData()),
+            "malformed import changed project");
+}
+
+void renderBank(const VST3::Hosting::PluginFactory& factory,const VST3::Hosting::ClassInfo& info,
+                const std::filesystem::path& output) {
+    require(std::filesystem::create_directories(output), "choose a fresh bank output directory");
+    std::ofstream metrics(output/"metrics.tsv");
+    metrics.exceptions(std::ios::badbit|std::ios::failbit);
+    metrics << "program\tframes\tpeak\trms\ttail_rms_last_20ms\tshape_or_duet_coupling_ab_rms_normalized\tcoupling_ab_rms_normalized\ttopology_ab_rms_normalized\n" << std::setprecision(9);
+    std::ofstream costs(output / "timing.tsv");
+    costs.exceptions(std::ios::badbit | std::ios::failbit);
+    costs << "program\tblocks\tp99_us\tp999_us\tmax_us\tover_budget\n";
+    std::vector<Audio> probes;
+    std::vector<std::array<double, 513>> spectra;
+    const Score battery{rate*2,{{37,57,94,0},{rate/3,69,105,1},
+                        {rate/2,57,0,0},{rate*3/4,69,0,1}},{}};
+
+    for (int program=0;program<7;++program) {
+        const double selected=program/6.;
+        Plugin source(factory,info);
+        source.start(block);
+        MemoryStream state;
+        if(program==0) {
+            MemoryStream legacy(legacyDemoState.data(),legacyDemoState.size());
+            source.restore(legacy);
+            require(source.controller->getParamNormalized(programId)==0.,"legacy state selected different program");
+        } else {
+            Score edit{block,{},{{0,programId,selected}}};
+            source.render(edit,block);
+        }
+        require(source.component->getState(&state)==kResultOk,"save bank state");
+        auto prefix=output/stems[program];
+        writeStateFile(prefix.string()+".rgsi",state);
+        const auto presetPath = prefix.string() + ".vstpreset";
+        const auto classId = FUID::fromTUID(info.ID().data());
+        {
+            auto outputStream = owned(FileStream::open(presetPath.c_str(), "wb"));
+            require(state.seek(0, IBStream::kIBSeekSet, nullptr) == kResultOk, "rewind saved component");
+            require(outputStream && PresetFile::savePreset(outputStream, classId, &state),
+                    "write host-loadable program preset");
+        }
+        std::vector<char> bytes(state.getData(),state.getData()+state.getSize());
+        require(bytes.size()>16,"new bank state too short");
+        bytes.back()^=0x01;
+        checkRejectedState(source,state,bytes);
+        bytes.resize(9);
+        checkRejectedState(source,state,bytes);
+        auto render=[&](const Score& music,int partition) {
+            Plugin fresh(factory,info);
+            fresh.restore(state);
+            require(std::abs(fresh.controller->getParamNormalized(programId)-selected)<1e-6,
+                    "wrong program after state restore");
+            fresh.start(partition);
+            return fresh.render(music,partition);
+        };
+        const auto music=program==0 ? score() : factoryScore(program);
+        require(source.processor->setProcessing(false) == kResultOk, "stop prepared performance");
+        require(source.processor->setProcessing(true) == kResultOk, "restart prepared performance");
+        const auto original = source.render(music, block);
+        const auto audio=render(music,block);
+        require(original == audio, "original source differs from recalled state in " + std::string(bankNames[program]));
+        Plugin fileRecall(factory, info);
+        auto inputStream = owned(FileStream::open(presetPath.c_str(), "rb"));
+        require(inputStream && PresetFile::loadPreset(inputStream, classId, fileRecall.component,
+                                                      fileRecall.controller), "reload factory preset");
+        fileRecall.start(257);
+        require(audio == fileRecall.render(music, 257),
+                "preset recall/partition mismatch for " + std::string(bankNames[program]));
+        const auto levels = measure(audio);
+        const Audio tail(audio.end() - rate / 50, audio.end());
+        const double tailRms = measure(tail).rms;
+        require(tailRms < std::max(0.0001, levels.rms * 0.01),
+                "release/FX tail remained loud in " + std::string(bankNames[program]));
+        require(levels.rms>0.0008 && levels.peak<1.0,"empty or clipped performance for "+std::string(bankNames[program]));
+        require(std::all_of(audio.begin(),audio.begin()+37,[](Frame f){return f==Frame{};}),
+                "audio before first event");
+        const auto probe=render(battery,block);
+        auto compare = [&](ParamID parameter, double value) {
+            auto changed = battery;
+            changed.points = {{6071, parameter, value}};
+            const auto altered = render(changed, block);
+            require(std::equal(probe.begin(), probe.begin() + 6071, altered.begin()), "early automation");
+            const double difference = normalizedDistance(probe, altered);
+            require(difference > 1e-5, "no response to parameter " + std::to_string(parameter) +
+                                         " in " + bankNames[program]);
+            return difference;
+        };
+        const double couplingDifference = compare(1, .95);
+        const double controlDifference = program ? compare(5, .95) : couplingDifference;
+        const double topologyDifference = compare(3, program ? 1. : 0.);
+        spectra.push_back(spectrum(probe));
+        probes.push_back(probe);
+        metrics << bankNames[program] << '\t' << audio.size() << '\t' << levels.peak << '\t'
+                << levels.rms << '\t' << tailRms << '\t' << controlDifference << '\t' << couplingDifference << '\t' << topologyDifference << '\n';
+        Plugin realtime(factory, info);
+        realtime.restore(state);
+        realtime.start(block, kRealtime);
+        Score held{2 * rate, {}, {}};
+        for (int i = 0; i < 8; ++i) held.notes.push_back({0, 45 + 2 * i, 96, i});
+        Timing times;
+        times.elapsed.reserve(held.length / block);
+        realtime.render(held, block, &times);
+        std::sort(times.elapsed.begin(), times.elapsed.end());
+        const auto percentile = [&](double fraction) {
+            return times.elapsed[static_cast<size_t>(std::ceil(times.elapsed.size() * fraction)) - 1];
+        };
+        const auto overruns = std::count_if(times.elapsed.begin(), times.elapsed.end(),
+            [](double us) { return us > 1e6 * block / rate; });
+        costs << bankNames[program] << '\t' << times.elapsed.size() << '\t' << percentile(.99)
+              << '\t' << percentile(.999) << '\t' << times.elapsed.back() << '\t' << overruns << '\n';
+        writeMusic(prefix.string()+".mid",music);
+        if(!music.points.empty()){
+            std::ofstream points(prefix.string()+"-automation.tsv");
+            points.exceptions(std::ios::badbit|std::ios::failbit);
+            points << "frame\tparameter\tnormalized\n";
+            for(auto point:music.points)
+                points << point.frame << '\t' << point.parameter << '\t' << point.value << '\n';
+        }
+        writeWave(prefix.string()+".wav",audio);
+        std::cout << bankNames[program] << " peak " << levels.peak << " RMS " << levels.rms
+                  << " normalized control A/B " << controlDifference << std::endl;
+    }
+    std::ofstream pairwise(output/"pairwise.tsv");
+    pairwise.exceptions(std::ios::badbit|std::ios::failbit);
+    pairwise << "program_a\tprogram_b\tcommon_midi_normalized_difference_rms\tnormalized_spectral_cosine\n";
+    for(size_t i=0;i<probes.size();++i) {
+        for(size_t j=0;j<i;++j) {
+            const auto distance=normalizedDistance(probes[i],probes[j]);
+            require(distance>1e-3,"indistinguishable factory programs");
+            pairwise << bankNames[i] << '\t' << bankNames[j] << '\t' << distance << '\t'
+                     << std::inner_product(spectra[i].begin(), spectra[i].end(), spectra[j].begin(), 0.) << '\n';
+        }
+    }
+}
+
+void customPresetTest(const VST3::Hosting::PluginFactory& factory,
+                      const VST3::Hosting::ClassInfo& info,
+                      const std::filesystem::path& originalPath,
+                      const std::filesystem::path& editedPath) {
+    // Import through Steinberg's preset reader, including the processor class
+    // ID check and both sides of component/controller state restoration.
+    const Score notes{2 * rate, {{37, 52, 100, 0}, {1031, 67, 94, 1},
+                                {rate / 2, 52, 0, 0}, {rate, 67, 0, 1}}, {}};
+    auto recall = [&](const std::filesystem::path& path) {
+        Plugin loaded(factory, info);
+        auto stream = owned(FileStream::open(path.string().c_str(), "rb"));
+        const auto id = FUID::fromTUID(info.ID().data());
+        require(stream && PresetFile::loadPreset(stream, id, loaded.component, loaded.controller),
+                "SDK preset import failed for " + path.string());
+        constexpr double customSlot = 1. / 6.;
+        require(std::abs(loaded.controller->getParamNormalized(programId) - customSlot) < 1e-6,
+                "test fixture must select its embedded ecosystem");
+        loaded.start(block);
+        const auto first = loaded.render(notes, block);
+        require(measure(first).rms > 0.0001, "imported preset is silent");
+        MemoryStream saved;
+        require(loaded.component->getState(&saved) == kResultOk && saved.getSize() > 188 &&
+                saved.getData()[4] == 3, "custom project did not retain a v3 state");
+        std::vector<char> damaged(saved.getData(), saved.getData() + saved.getSize());
+        damaged.at(8) ^= 0x20;
+        checkRejectedState(loaded, saved, damaged);
+
+        Plugin reopened(factory, info);
+        reopened.restore(saved);
+        reopened.start(257);
+        require(first == reopened.render(notes, 257), "custom project reopen mismatch");
+
+        // Host selects a stock program while the embedded ecosystem remains in
+        // the slot. Saving this choice must preserve the user's embedded graph.
+        const double stockSlot = 5. / 6.;
+        reopened.render(Score{1024, {}, {{0, programId, stockSlot}}}, 257);
+        MemoryStream switched;
+        require(reopened.component->getState(&switched) == kResultOk &&
+                saved.getSize() == switched.getSize() && switched.getData()[4] == 3,
+                "stock program selection discarded custom project");
+        Plugin returned(factory, info);
+        returned.restore(switched);
+        require(std::abs(returned.controller->getParamNormalized(programId) - stockSlot) < 1e-6,
+                "stock program choice was not preserved");
+        returned.start(block);
+        returned.render(Score{1024, {}, {{0, programId, customSlot}}}, block);
+        require(returned.processor->setProcessing(false) == kResultOk, "stop after program change");
+        require(returned.processor->setProcessing(true) == kResultOk, "restart after program change");
+        require(first == returned.render(notes, block), "embedded program lost after switching and recall");
+        std::cout << path.filename() << " SDK preset, " << saved.getSize()
+                  << " v3 state bytes, identical recall and bank round trip" << std::endl;
+        return first;
+    };
+    const auto original = recall(originalPath);
+    const auto edited = recall(editedPath);
+    const double difference = normalizedDistance(original, edited);
+    require(difference > 1e-4, "edited custom ecosystem did not change the level-matched performance");
+    std::cout << "Custom ecosystem A/B RMS-normalized difference " << difference << std::endl;
+}
+
+void test(const std::string& bundle, const std::filesystem::path& destination, bool soak, bool bank,
+          const std::filesystem::path& editedPreset = {}) {
     auto host = owned(new HostApplication);
     PluginContextFactory::instance().setPluginContext(host);
     std::string error;
@@ -275,6 +663,15 @@ void test(const std::string& bundle, const std::filesystem::path& destination, b
         return item.category() == kVstAudioEffectClass;
     });
     require(found != classes.end(), "no audio processor exported");
+
+    if (!editedPreset.empty()) {
+        customPresetTest(factory, *found, destination, editedPreset);
+        return;
+    }
+    if (bank) {
+        renderBank(factory, *found, destination);
+        return;
+    }
 
     // Save a fresh program with non-default controls, through the
     // same processor queues a DAW would use for hardware/UI automation.
@@ -411,8 +808,11 @@ void test(const std::string& bundle, const std::filesystem::path& destination, b
 int main(int argc, char** argv) {
     try {
         const bool soak = argc == 4 && std::string(argv[3]) == "--soak";
-        require(argc == 3 || soak, "usage: genesis-host-test BUNDLE NEW_DEMO.wav [--soak]");
-        test(argv[1], argv[2], soak);
+        const bool bank = argc == 4 && std::string(argv[2]) == "--factory-bank";
+        const bool custom = argc == 5 && std::string(argv[2]) == "--compare-presets";
+        require(argc == 3 || soak || bank || custom,
+                "usage: genesis-host-test BUNDLE NEW_DEMO.wav [--soak] | BUNDLE --factory-bank NEW_DIRECTORY | BUNDLE --compare-presets ORIGINAL.vstpreset EDIT.vstpreset");
+        test(argv[1], bank || custom ? argv[3] : argv[2], soak, bank, custom ? argv[4] : "");
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "genesis-host-test: " << e.what() << '\n';

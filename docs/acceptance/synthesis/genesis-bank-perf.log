@@ -1,0 +1,13 @@
+
+running 1 test
+Duet @48k/128/8, 750 blocks, p99=1356us p99.9=2226us max=2226us over=0
+Alloy Strike @48k/128/8, 750 blocks, p99=1435us p99.9=3803us max=3803us over=3
+Grain Veil @48k/128/8, 750 blocks, p99=824us p99.9=2541us max=2541us over=0
+Rift Bass @48k/128/8, 750 blocks, p99=1257us p99.9=2234us max=2234us over=0
+Feedback Bloom @48k/128/8, 750 blocks, p99=417us p99.9=1360us max=1360us over=0
+Prism Lead @48k/128/8, 750 blocks, p99=517us p99.9=1025us max=1025us over=0
+Tidal Choir @48k/128/8, 750 blocks, p99=976us p99.9=3591us max=3591us over=1
+test profile_all_factory_programs_with_eight_notes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.36s
+

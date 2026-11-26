@@ -1,5 +1,10 @@
+mod preset;
 use genesis_core::dsp::{Engine, Event, VOICES};
 use genesis_core::ir::{compile, snapshot, Genome};
+use genesis_instrument::{
+    bank::{factory_patch, Patch},
+    Instrument,
+};
 use serde::{de::DeserializeOwned, Deserialize};
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -30,6 +35,41 @@ fn load<T: DeserializeOwned>(path: &str) -> Result<T> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
+enum RenderEngine {
+    Genome(Box<Engine>),
+    Patch(Box<Instrument>),
+}
+
+impl RenderEngine {
+    fn process(&mut self, block: &mut [[f32; 2]], events: &[Event]) -> Result<()> {
+        match self {
+            Self::Genome(engine) => engine
+                .process(block, events)
+                .map_err(|e| format!("{e:?}").into()),
+            Self::Patch(instrument) => {
+                let mut pending = events.iter().peekable();
+                for (frame, out) in block.iter_mut().enumerate() {
+                    while let Some(event) = pending.next_if(|e| e.frame == frame) {
+                        instrument.midi(event.midi);
+                    }
+                    *out = instrument.frame();
+                    if out.iter().any(|s| !s.is_finite() || s.abs() > 1.0) {
+                        return Err("ecosystem produced invalid output".into());
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn guard_count(&self) -> String {
+        match self {
+            Self::Genome(engine) => engine.guarded_samples().to_string(),
+            Self::Patch(_) => "unmeasured".into(),
+        }
+    }
+}
+
 fn render(args: &[String]) -> Result<()> {
     let mut options = BTreeMap::new();
     let pairs = args.chunks_exact(2);
@@ -40,7 +80,13 @@ fn render(args: &[String]) -> Result<()> {
         let key = pair[0].as_str();
         if !matches!(
             key,
-            "--genome" | "--events" | "--seed" | "--sample-rate" | "--out" | "--block-size"
+            "--patch"
+                | "--genome"
+                | "--events"
+                | "--seed"
+                | "--sample-rate"
+                | "--out"
+                | "--block-size"
         ) || options.insert(key, pair[1].as_str()).is_some()
         {
             return Err(format!("unknown or repeated option {key}").into());
@@ -52,7 +98,6 @@ fn render(args: &[String]) -> Result<()> {
             .copied()
             .ok_or_else(|| format!("missing option {key}"))
     };
-    let genome: Genome = load(required("--genome")?)?;
     let timeline: Timeline = load(required("--events")?)?;
     let seed = options.get("--seed").unwrap_or(&"42").parse()?;
     let rate = options
@@ -87,8 +132,25 @@ fn render(args: &[String]) -> Result<()> {
         event.frame = scale(event.frame)?.min(frames - 1);
     }
 
-    let plan = compile(&genome).map_err(|error| format!("{error:?}"))?;
-    let mut engine = Engine::new(plan, rate, seed).map_err(|error| format!("{error:?}"))?;
+    let mut engine = match (options.get("--genome"), options.get("--patch")) {
+        (Some(path), None) => {
+            let genome: Genome = load(path)?;
+            let plan = compile(&genome).map_err(|e| format!("{e:?}"))?;
+            RenderEngine::Genome(Box::new(
+                Engine::new(plan, rate, seed).map_err(|e| format!("{e:?}"))?,
+            ))
+        }
+        (None, Some(path)) => {
+            if options.contains_key("--seed") {
+                return Err("patch rendering uses the versioned ecosystem seed".into());
+            }
+            let patch = load(path)?;
+            let instrument =
+                Instrument::from_patch(rate, patch).ok_or("invalid ecosystem or sample rate")?;
+            RenderEngine::Patch(Box::new(instrument))
+        }
+        _ => return Err("specify exactly one of --genome or --patch".into()),
+    };
     let mut audio = vec![[0.0; 2]; frames];
     let mut local = Vec::with_capacity(events.len());
     let mut next_event = 0;
@@ -107,9 +169,7 @@ fn render(args: &[String]) -> Result<()> {
             next_event += 1;
         }
         let before = Instant::now();
-        engine
-            .process(block, &local)
-            .map_err(|error| format!("{error:?}"))?;
+        engine.process(block, &local)?;
         timings.push(before.elapsed().as_nanos());
     }
 
@@ -143,14 +203,62 @@ fn render(args: &[String]) -> Result<()> {
     timings.sort_unstable();
     let percentile = |per_mille: usize| timings[(timings.len() * per_mille).div_ceil(1000) - 1];
     println!(
-        "{path:?} frames={frames} rate={rate} seed={seed} peak={peak:.6} rms={rms:.6} guarded={} block={block_size} pool={VOICES} p99_ns={} p999_ns={} max_ns={}",
-        engine.guarded_samples(), percentile(990), percentile(999), percentile(1000)
+        "{path:?} frames={frames} rate={rate} peak={peak:.6} rms={rms:.6} guarded={} block={block_size} pool={VOICES} p99_ns={} p999_ns={} max_ns={}",
+        engine.guard_count(), percentile(990), percentile(999), percentile(1000)
+    );
+    Ok(())
+}
+
+fn breed(path: &str, seed: &str, output: &str, locks: Option<&str>) -> Result<()> {
+    let patch: Patch = load(path)?;
+    let constraints = locks.map(load).transpose()?.unwrap_or_default();
+    let generation = genesis_instrument::colony::reproduce(&patch, seed.parse()?, &constraints)?;
+    let lineage = generation
+        .patch
+        .lineage
+        .last()
+        .ok_or("missing birth record")?;
+    let mut bytes = serde_json::to_vec_pretty(&generation.patch)?;
+    bytes.push(b'\n');
+    File::create_new(output)?.write_all(&bytes)?;
+    eprintln!(
+        "generation={} child={} parents={} retired={} energy={:?} parent_rms={:.6} rejected={:?}",
+        lineage.generation,
+        lineage.species,
+        lineage.parents.join(" + "),
+        lineage.retired.as_deref().unwrap_or("none"),
+        generation.parent_energy,
+        generation.parent_rms,
+        generation.rejected
     );
     Ok(())
 }
 
 fn run(args: &[String]) -> Result<()> {
     match args {
+        [cmd, sub, input, seed, output] if cmd == "patch" && sub == "breed" => breed(input,seed,output,None),
+        [cmd, sub, input, seed, output, locks] if cmd == "patch" && sub == "breed" => breed(input,seed,output,Some(locks)),
+        [cmd, action, input, output] if cmd == "preset" => preset::run(action, input, output),
+        [cmd, sub, index] if cmd == "patch" && sub == "export" => {
+            let patch = factory_patch(index.parse()?).ok_or("factory patch index must be 1..6")?;
+            serde_json::to_writer_pretty(std::io::stdout().lock(), &patch)?;
+            println!();
+            Ok(())
+        }
+        [cmd, sub, path] if cmd == "patch" && sub == "inspect" => {
+            let patch: Patch = load(path)?;
+            let instrument = Instrument::from_patch(48_000, patch.clone()).ok_or("invalid ecosystem")?;
+            drop(instrument);
+            println!("{}", patch.name);
+            for organism in &patch.organisms {
+                let genome = &organism.genome;
+                let digest = snapshot(genome, 0).map_err(|e| format!("{e:?}"))?.genome_sha256;
+                print!("{} nodes={} edges={} sha256=", genome.id, genome.graph.nodes.len(), genome.graph.edges.len());
+                for byte in digest { print!("{byte:02x}"); }
+                println!();
+            }
+            Ok(())
+        }
         [cmd, species] if cmd == "species" => {
             let programs = genesis_instrument::factory_programs().ok_or("invalid factory genomes")?;
             let genome = match species.as_str() {
@@ -175,7 +283,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         [cmd, options @ ..] if cmd == "render" => render(options),
-        _ => Err("usage: genesis-cli species phase|ring|offspring | validate GENOME | render --genome GENOME --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
+        _ => Err("usage: genesis-cli preset pack|unpack INPUT OUTPUT | patch breed INPUT SEED NEW_PATCH [LOCKS_JSON] | patch export 1..6 | patch inspect PATCH | species phase|ring|offspring | validate GENOME | render (--genome GENOME | --patch PATCH) --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
     }
 }
 

@@ -1,9 +1,11 @@
-"""Check that the official Linux editorhost actually paints an embedded editor.
+"""Capture the real Linux VST3 editor on a private X11 display with a window manager.
 
-Run on a private X11 display with a window manager. Takes explicit editorhost,
-.vst3 directory and new PNG paths. Requires xprop, xwininfo and ImageMagick.
+Requires xprop, xwininfo and ImageMagick. --library exercises the native species
+browser with XTest and saves the six additional selected program views.
 """
 import argparse
+import ctypes
+import ctypes.util
 import os
 from pathlib import Path
 import re
@@ -12,19 +14,72 @@ from tempfile import TemporaryDirectory
 import time
 
 
+PROGRAMS = ('duet', 'alloy-strike', 'grain-veil', 'rift-bass', 'feedback-bloom',
+            'prism-lead', 'tidal-choir')
+SIZE = (1040, 672)
+
+
+def pointer_library(display_id, window, menu_row):
+    # Use the real X server origin, including the window manager's decoration.
+    info = subprocess.check_output(['xwininfo', '-id', window], text=True)
+    x = int(re.search(r'Absolute upper-left X:\s+(-?\d+)', info)[1]) + 96
+    y = int(re.search(r'Absolute upper-left Y:\s+(-?\d+)', info)[1]) + 144 + menu_row * 56
+    display, x11, xtst = display_id
+    xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
+    xtst.XTestFakeButtonEvent(display, 1, 1, 0)
+    xtst.XTestFakeButtonEvent(display, 1, 0, 0)
+    x11.XSync(display, False)
+
+
+def open_pointer():
+    x11 = ctypes.CDLL(ctypes.util.find_library('X11'))
+    xtst = ctypes.CDLL(ctypes.util.find_library('Xtst'))
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xtst.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                                           ctypes.c_int, ctypes.c_ulong]
+    xtst.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
+                                          ctypes.c_ulong]
+    d = x11.XOpenDisplay(None)
+    if not d:
+        raise RuntimeError('XOpenDisplay failed')
+    return d, x11, xtst
+
+
+def capture_selection(host, window, stage, dest, index):
+    # Sample the solid fill away from the text. Confirm which library row is active.
+    x, y = 29, 136 + index * 56
+    for _ in range(30):
+        if host.poll() is not None:
+            raise RuntimeError(f'editorhost exited with status {host.returncode}')
+        subprocess.run(['import', '-silent', '-window', window, stage], check=True, timeout=5)
+        info = subprocess.check_output(['identify', '-format', '%w %h %k', stage], text=True)
+        w, h, colors = map(int, info.split())
+        color = subprocess.check_output(['convert', stage, '-crop', f'1x1+{x}+{y}',
+                                         '+repage', '-depth', '8', 'RGB:-'])
+        if (w, h) == SIZE and colors > 500 and color == bytes([206, 240, 111]):
+            os.link(stage, dest)
+            print(f'{PROGRAMS[index]} {w} × {h}, {colors} colors')
+            return
+        time.sleep(.15)
+    raise RuntimeError(f'{PROGRAMS[index]} did not paint its selected library row')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('host', type=Path)
     parser.add_argument('bundle', type=Path)
     parser.add_argument('capture', type=Path)
+    parser.add_argument('--library', type=Path, help='save all six additional program views')
     args = parser.parse_args()
-    # The official editorhost expects the XEmbed atom to exist on startup.
     subprocess.run(['xprop', '-root', '-f', '_XEMBED_INFO', '32c',
                     '-set', '_XEMBED_INFO', '0'], check=True)
     args.capture.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=args.capture.parent) as stage:
-        image = Path(stage) / 'editor.png'
+    with TemporaryDirectory(dir=args.capture.parent) as temp:
         host = subprocess.Popen([args.host.resolve(), '--componentHandler', args.bundle.resolve()])
+        display = None
         try:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -33,18 +88,22 @@ def main():
                 tree = subprocess.check_output(['xwininfo', '-root', '-tree'], text=True)
                 editor = re.search(r'(0x[0-9a-fA-F]+) "Editor"', tree)
                 if editor:
-                    subprocess.run(['import', '-silent', '-window', editor[1], image],
-                                   check=True, timeout=5)
-                    info = subprocess.check_output(['identify', '-format', '%w %h %k', image],
-                                                   text=True)
-                    width, height, colors = map(int, info.split())
-                    if (width, height) == (828, 496) and colors > 500:
-                        os.link(image, args.capture)
-                        print(f'editorhost drew {width} × {height}, {colors} colors')
-                        return
+                    break
                 time.sleep(.15)
-            raise RuntimeError('timed out waiting for the editor to paint')
+            else:
+                raise RuntimeError('timed out waiting for the editor window')
+            capture_selection(host, editor[1], Path(temp) / 'duet.png', args.capture, 0)
+            if args.library:
+                args.library.mkdir(parents=True, exist_ok=True)
+                display = open_pointer()
+                for index, name in enumerate(PROGRAMS[1:], 1):
+                    pointer_library(display, editor[1], index)
+                    time.sleep(.35)
+                    capture_selection(host, editor[1], Path(temp) / f'{name}.png',
+                                      args.library / f'{name}.png', index)
         finally:
+            if display:
+                display[1].XCloseDisplay(display[0])
             if host.poll() is None:
                 host.terminate()
                 host.wait(timeout=5)
