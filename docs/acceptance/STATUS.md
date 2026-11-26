@@ -11,8 +11,8 @@
 | AC-P0-05 | PASS | 보이스 합과 단독 렌더를 비교해 상태 독립성 확인. 9번째 노트가 가장 오래된 유지 보이스를 탈취하고 All Notes Off 후 보이스가 모두 해제됨. |
 | AC-P0-06 | PASS | fmt, Clippy, 기능 테스트 7개. 릴리스·폴리포니·보이스 스틸 중 테스트 할당기 호출 0. 오프라인 벤치마크는 아래 참조. |
 | AC-P0-07 | PASS | `bash scripts/p0-smoke.sh`가 WAV 두 개와 수치 검증을 생성. 직접 청취는 NOT RUN. |
-| AC-P1 | BLOCKED / NOT RUN | SDK 비교 ADR 작성. Windows x64 및 실제 Ableton 호스트는 이 Linux 환경에서 BLOCKED. VST3 빌드, 공식 validator, UI/자동화/저장 복원은 NOT RUN. |
-| AC-P2 | NOT RUN | 공생 신호·생애주기·교배·그래프 교체·재생 버짓 검증 대기. |
+| AC-P1 | 부분 PASS / BLOCKED | Linux VST3 validator, 에디터 조작·재열기, 프로젝트 복원·오프라인 바운스 통과. 실제 Windows/Ableton 검증 BLOCKED. [번들 검증](instrument/README.md) |
+| AC-P2 | 부분 PASS / NOT RUN | 두 종의 오디오 상호 변조, 고정된 한 쌍의 서브그래프 교배 및 수동 전환·원본 복원 확인. 생애주기, 사용자 잠금, 1,000회 변이/교배 시험은 NOT RUN. |
 | AC-P3 | NOT RUN | 동일 렌더 예산의 QD 베이스라인 비교와 후보 복원 대기. |
 | AC-P4 | NOT RUN | 독립 취향/발견 정책, 평가 seed 사전 등록, 롤백과 격리 시험 대기. |
 | AC-P5 | BLOCKED / NOT RUN | 본체 저장소 변경은 별도 승인. 구조 교환·실제 양방향 실행 검증 대기. |

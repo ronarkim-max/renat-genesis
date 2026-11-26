@@ -61,6 +61,7 @@ name = "genesis-cli"
 version = "0.1.0"
 dependencies = [
  "genesis-core",
+ "genesis-instrument",
  "serde",
  "serde_json",
 ]
@@ -72,6 +73,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "genesis-instrument"
+version = "0.1.0"
+dependencies = [
+ "genesis-core",
+ "serde_json",
 ]
 
 [[package]]

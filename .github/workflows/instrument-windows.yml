@@ -1,0 +1,45 @@
+name: Windows instrument
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'plugin/vst3/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'scripts/package-instrument.py'
+      - '.github/workflows/instrument-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-validate:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare native MSVC Rust toolchain
+        run: |
+          rustup toolchain install 1.85.1-x86_64-pc-windows-msvc --profile minimal
+          rustup override set 1.85.1-x86_64-pc-windows-msvc
+      - name: Fetch pinned SDK
+        run: |
+          git clone --recurse-submodules --shallow-submodules --depth 1 --branch v3.8.1_build_84 https://github.com/steinbergmedia/vst3sdk.git "$env:RUNNER_TEMP/vst3sdk"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git -C "$env:RUNNER_TEMP/vst3sdk" rev-parse HEAD) -ne "3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96") { throw "Unexpected SDK revision" }
+      - name: Configure
+        run: cmake -S plugin/vst3 -B build/instrument -G "Visual Studio 17 2022" -A x64 "-DGENESIS_VST3_SDK=$env:RUNNER_TEMP/vst3sdk"
+      - name: Build instrument and run official validator
+        run: cmake --build build/instrument --config Release --target Genesis genesis-host-test --parallel 2
+      - name: Render saved project and package
+        run: |
+          $bundle = (Resolve-Path build/instrument/VST3/Release/Genesis.vst3).Path
+          $hostTest = (Get-ChildItem build/instrument -Recurse -Filter genesis-host-test.exe | Select-Object -First 1).FullName
+          New-Item -ItemType Directory -Force artifacts/instrument
+          & $hostTest $bundle artifacts/instrument/demo.wav
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/package-instrument.py $bundle "$env:RUNNER_TEMP/vst3sdk" artifacts/instrument/Genesis-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64-instrument
+          path: artifacts/instrument

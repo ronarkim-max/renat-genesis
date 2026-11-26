@@ -14,10 +14,21 @@ GENESIS는 인공생명, 진화형 DSP, 자기개선 탐색을 결합하는 독�
 - 타입 안전한 유전자 구조 변이·교배, 생태 규칙 진화, 다양성 탐색, 탐색 전략 자체의 자기개선.
 - 세대별 계보, 종 공유, Freeze, 재현 가능한 프로젝트 상태, 인간의 직접 편집 및 채택/되돌리기.
 
-## 상태
-2026-11-27: 초기 설계 명세를 저장한 단계. 코드, VST3 빌드, DAW 호환 및 청취 검증은 아직 수행하지 않았다. 제품명·스택·수치·라이선스는 확정 전 제안이다.
+## GENESIS 듀엣 악기
 
-첫 구현은 P0: 호스트 독립 DSP 그래프, MIDI voice, deterministic offline WAV 렌더의 수직 경로. P1에서 실제 VST3 실행을 검증한다. Renat 본체 변경은 별도 승인 및 PR로 진행한다.
+![공식 Linux VST3 호스트에서 연 GENESIS 에디터](docs/acceptance/instrument/editor.png)
+
+MIDI 코드를 유지한 채 **Coupling**을 올리면 위상 변조 종과 링 변조 종이 직전 샘플의 출력을 주고받으며 서로의 음색을 바꾼다. **Parent / Offspring**은 링 변조기의 사인파 소스를 다른 종의 PM 서브그래프로 교체한다. 부모와 자식을 함께 준비해 건반을 유지한 상태에서도 8 ms로 크로스페이드한다. **Blend**는 두 종의 출력 밸런스, **Output**은 전체 레벨이다.
+
+VST3에는 그래프 두 개와 교배 규칙이 내장된다. [빌드·설치·호스트 검증](plugin/vst3/README.md), [구현 결정 및 라이선스](docs/ADR/0003-duet-instrument.md), [수용 조건 기록](docs/acceptance/STATUS.md)을 참조한다.
+
+실제 자식 그래프를 JSON으로 열어 편집할 수 있다. 아래 명령은 새 파일명을 사용한다. 단독 CLI 렌더에서 이웃 종의 신호는 0이다. 플러그인의 공생 환경 전체를 들으려면 VST3 데모를 사용한다.
+
+```sh
+cargo run -q -p genesis-cli -- species offspring > child.json
+cargo run -q -p genesis-cli -- validate child.json
+cargo run --release -q -p genesis-cli -- render --genome child.json --events fixtures/events/chord.json --out artifacts/child.wav
+```
 
 ## P0 오프라인 DSP 실행
 

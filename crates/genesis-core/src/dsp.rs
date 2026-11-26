@@ -46,10 +46,12 @@ struct State {
 #[derive(Clone, Copy)]
 struct Voice {
     note: u8,
+    note_id: i32,
     hz: f32,
     velocity: f32,
     serial: u64,
     held: bool,
+    key_down: bool,
     elapsed: u32,
     remaining: u32,
     release_elapsed: u32,
@@ -61,10 +63,12 @@ impl Default for Voice {
     fn default() -> Self {
         Self {
             note: 0,
+            note_id: -1,
             hz: 0.0,
             velocity: 0.0,
             serial: 0,
             held: false,
+            key_down: false,
             elapsed: 0,
             remaining: 0,
             release_elapsed: 0,
@@ -80,13 +84,20 @@ impl Voice {
     }
 
     fn release(&mut self, tail: u32) {
+        self.key_down = false;
         if self.held {
             self.held = false;
             self.remaining = tail;
         }
     }
 
-    fn tick(&mut self, plan: &Plan, rate: f32, filter_coefficients: &[f32; MAX_NODES]) -> [f32; 2] {
+    fn tick(
+        &mut self,
+        plan: &Plan,
+        rate: f32,
+        filter_coefficients: &[f32; MAX_NODES],
+        neighbor: f32,
+    ) -> [f32; 2] {
         let age = self.elapsed as f32 / rate;
         let release_age = self.release_elapsed as f32 / rate;
         for (index, instruction) in plan.instructions.iter().enumerate() {
@@ -100,6 +111,7 @@ impl Voice {
                 Operator::Triangle { ratio } => {
                     1.0 - 4.0 * (phase(state, a * ratio, rate) - 0.5).abs()
                 }
+                Operator::Neighbor => neighbor,
                 Operator::Noise => noise(&mut state.rng),
                 Operator::Adsr {
                     attack,
@@ -120,6 +132,7 @@ impl Voice {
                 }
                 Operator::Gain { linear } => a * linear,
                 Operator::Vca | Operator::Ring => a * b,
+                Operator::Add => a + b,
                 Operator::Mix => 0.5 * (a + b),
                 Operator::PhaseMod { radians } => (TAU * phase(state, a, rate) + b * radians).sin(),
                 Operator::LowPass { .. } => {
@@ -179,12 +192,15 @@ pub struct Engine {
     serial: u64,
     release_frames: u32,
     guarded_samples: u64,
+    steal_residual: [f32; 2],
+    pedal_down: bool,
+    steal_decay: f32,
     filter_coefficients: [f32; MAX_NODES],
 }
 
 impl Engine {
     pub fn new(plan: Plan, sample_rate: u32, seed: u64) -> Result<Self, EngineError> {
-        if !(44_100..=96_000).contains(&sample_rate) {
+        if !(8_000..=384_000).contains(&sample_rate) {
             return Err(EngineError::SampleRate);
         }
         let rate = sample_rate as f32;
@@ -202,8 +218,28 @@ impl Engine {
             voices: [Voice::default(); VOICES],
             serial: 0,
             guarded_samples: 0,
+            steal_residual: [0.0; 2],
+            pedal_down: false,
+            steal_decay: 0.0,
             filter_coefficients,
         })
+    }
+
+    /// Stolen factory voices have a zero initial attack level. Carry the last
+    /// displaced sample into an exponential transition (−60 dB at 4 ms).
+    /// Legacy standalone renders keep their original hard-steal behavior.
+    pub fn smooth_voice_stealing(mut self) -> Self {
+        self.steal_decay = (0.001_f32.ln() / (self.rate * 0.004)).exp();
+        self
+    }
+
+    /// Reset at a host discontinuity, retaining the allocated plan and coefficients.
+    pub fn reset(&mut self) {
+        self.voices.fill(Voice::default());
+        self.steal_residual = [0.0; 2];
+        self.pedal_down = false;
+        self.serial = 0;
+        self.guarded_samples = 0;
     }
 
     pub fn active_voices(&self) -> usize {
@@ -214,7 +250,27 @@ impl Engine {
         self.guarded_samples
     }
 
-    fn event(&mut self, midi: Midi) {
+    pub fn sustain(&mut self, down: bool) {
+        if self.pedal_down && !down {
+            for voice in &mut self.voices {
+                if !voice.key_down {
+                    voice.release(self.release_frames);
+                }
+            }
+        }
+        self.pedal_down = down;
+    }
+
+    pub fn handle_midi(&mut self, midi: Midi) {
+        self.handle_midi_with_id(midi, -1);
+    }
+
+    /// Nonnegative IDs identify overlapping host note instances. Hosts without
+    /// IDs and legacy MIDI files use the original same-key FIFO release policy.
+    pub fn handle_midi_with_id(&mut self, midi: Midi, note_id: i32) {
+        if !midi.valid() {
+            return;
+        }
         match midi {
             Midi::NoteOn { note, velocity } if velocity != 0 => {
                 let slot = self
@@ -225,16 +281,24 @@ impl Engine {
                         self.voices
                             .iter()
                             .enumerate()
-                            .min_by_key(|(_, voice)| (voice.held, voice.serial))
+                            .min_by_key(|(_, voice)| (voice.held, voice.key_down, voice.serial))
                             .map_or(0, |(index, _)| index)
                     });
+                let displaced = &self.voices[slot];
+                if self.steal_decay > 0.0 && displaced.active() {
+                    for (residual, output) in self.steal_residual.iter_mut().zip(self.plan.stereo) {
+                        *residual += displaced.scratch[output];
+                    }
+                }
                 self.serial = self.serial.wrapping_add(1);
                 let mut voice = Voice {
                     hz: 440.0 * 2.0_f32.powf((f32::from(note) - 69.0) / 12.0),
                     velocity: f32::from(velocity) / 127.0,
                     note,
+                    note_id,
                     serial: self.serial,
                     held: true,
+                    key_down: true,
                     ..Voice::default()
                 };
                 for (index, state) in voice.state.iter_mut().enumerate() {
@@ -250,18 +314,58 @@ impl Engine {
                 if let Some(voice) = self
                     .voices
                     .iter_mut()
-                    .filter(|voice| voice.held && voice.note == note)
+                    .filter(|voice| {
+                        voice.key_down
+                            && voice.note == note
+                            && (note_id < 0 || note_id == voice.note_id)
+                    })
                     .min_by_key(|voice| voice.serial)
                 {
-                    voice.release(self.release_frames);
+                    voice.key_down = false;
+                    if !self.pedal_down {
+                        voice.release(self.release_frames);
+                    }
                 }
             }
             Midi::AllNotesOff => {
+                self.pedal_down = false;
                 for voice in &mut self.voices {
                     voice.release(self.release_frames);
                 }
             }
         }
+    }
+
+    /// Advance all voices once. The neighbor sample is a bounded mono signal.
+    pub fn frame(&mut self, neighbor: f32) -> [f32; 2] {
+        let neighbor = if neighbor.is_finite() {
+            neighbor.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let mut sum = self.steal_residual;
+        for residual in &mut self.steal_residual {
+            *residual = flush(*residual * self.steal_decay);
+        }
+        for voice in &mut self.voices {
+            if voice.active() {
+                let stereo = voice.tick(&self.plan, self.rate, &self.filter_coefficients, neighbor);
+                sum[0] += stereo[0];
+                sum[1] += stereo[1];
+            }
+        }
+        sum.map(|value| {
+            let value = value * MASTER;
+            if !value.is_finite() {
+                self.guarded_samples = self.guarded_samples.saturating_add(1);
+                0.0
+            } else if value.abs() > 1.0 {
+                self.guarded_samples = self.guarded_samples.saturating_add(1);
+                value.clamp(-1.0, 1.0)
+            } else {
+                flush(value)
+            }
+        })
     }
 
     /// Offsets are relative to the buffer, sorted and strictly inside it.
@@ -282,28 +386,9 @@ impl Engine {
         let mut pending = events.iter().peekable();
         for (frame, output) in output.iter_mut().enumerate() {
             while let Some(event) = pending.next_if(|event| event.frame == frame) {
-                self.event(event.midi);
+                self.handle_midi(event.midi);
             }
-            let mut sum = [0.0; 2];
-            for voice in &mut self.voices {
-                if voice.active() {
-                    let stereo = voice.tick(&self.plan, self.rate, &self.filter_coefficients);
-                    sum[0] += stereo[0];
-                    sum[1] += stereo[1];
-                }
-            }
-            *output = sum.map(|value| {
-                let value = value * MASTER;
-                if !value.is_finite() {
-                    self.guarded_samples = self.guarded_samples.saturating_add(1);
-                    0.0
-                } else if value.abs() > 1.0 {
-                    self.guarded_samples = self.guarded_samples.saturating_add(1);
-                    value.clamp(-1.0, 1.0)
-                } else {
-                    flush(value)
-                }
-            });
+            *output = self.frame(0.0);
         }
         Ok(())
     }
