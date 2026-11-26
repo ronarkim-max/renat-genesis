@@ -1,0 +1,26 @@
+name: P0 DSP smoke
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  offline-render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.85.1 --profile minimal --component rustfmt --component clippy
+      - run: rustup override set 1.85.1
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: |
+          mkdir -p artifacts/p0
+          set -o pipefail
+          cargo test --workspace --locked 2>&1 | tee artifacts/p0/tests.log
+          bash scripts/p0-smoke.sh artifacts/p0 2>&1 | tee artifacts/p0/render.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0-dsp-evidence
+          path: artifacts/p0/

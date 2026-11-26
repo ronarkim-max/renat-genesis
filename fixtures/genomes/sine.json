@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "sine",
+  "graph": {
+    "nodes": [
+      {
+        "id": 1,
+        "version": 1,
+        "operator": {
+          "op": "pitch"
+        }
+      },
+      {
+        "id": 2,
+        "version": 1,
+        "operator": {
+          "op": "sine",
+          "ratio": 1
+        }
+      },
+      {
+        "id": 3,
+        "version": 1,
+        "operator": {
+          "op": "gate"
+        }
+      },
+      {
+        "id": 4,
+        "version": 1,
+        "operator": {
+          "op": "adsr",
+          "attack": 0.012,
+          "decay": 0.18,
+          "sustain": 0.65,
+          "release": 0.24
+        }
+      },
+      {
+        "id": 5,
+        "version": 1,
+        "operator": {
+          "op": "velocity"
+        }
+      },
+      {
+        "id": 6,
+        "version": 1,
+        "operator": {
+          "op": "vca"
+        }
+      },
+      {
+        "id": 7,
+        "version": 1,
+        "operator": {
+          "op": "vca"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": 1,
+        "to": 2,
+        "input": 0
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "input": 0
+      },
+      {
+        "from": 2,
+        "to": 6,
+        "input": 0
+      },
+      {
+        "from": 4,
+        "to": 6,
+        "input": 1
+      },
+      {
+        "from": 6,
+        "to": 7,
+        "input": 0
+      },
+      {
+        "from": 5,
+        "to": 7,
+        "input": 1
+      }
+    ],
+    "stereo": [
+      7,
+      7
+    ]
+  }
+}
