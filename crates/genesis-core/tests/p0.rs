@@ -302,3 +302,148 @@ fn benchmark_eight_voices() {
         .count();
     println!("48k/128/8 ring voices, 10s signal, 3750 blocks: p99={} ns p99.9={} ns max={} ns misses={misses} guarded={}", percentile(990), percentile(999), percentile(1000), engine.guarded_samples());
 }
+
+#[test]
+fn identified_noteoff_releases_the_matching_overlapping_voice() {
+    let mut target = engine("sine", 48_000);
+    target.handle_midi_with_id(
+        Midi::NoteOn {
+            note: 57,
+            velocity: 51,
+        },
+        101,
+    );
+    let mut first = [[0.0; 2]; 144];
+    target.process(&mut first, &[]).unwrap();
+    target.handle_midi_with_id(
+        Midi::NoteOn {
+            note: 57,
+            velocity: 126,
+        },
+        102,
+    );
+    target.handle_midi_with_id(Midi::NoteOff { note: 57 }, 102);
+    target.handle_midi_with_id(Midi::NoteOff { note: 57 }, 999);
+    let mut tail = vec![[0.0; 2]; 16_000];
+    target.process(&mut tail, &[]).unwrap();
+    assert_eq!(target.active_voices(), 1);
+    let mut reference = engine("sine", 48_000);
+    reference.handle_midi(Midi::NoteOn {
+        note: 57,
+        velocity: 51,
+    });
+    reference.process(&mut first, &[]).unwrap();
+    let mut expected = vec![[0.0; 2]; tail.len()];
+    reference.process(&mut expected, &[]).unwrap();
+    assert_eq!(tail[12_000..], expected[12_000..]);
+    target.handle_midi_with_id(Midi::NoteOff { note: 57 }, 101);
+    target.process(&mut tail, &[]).unwrap();
+    assert_eq!(target.active_voices(), 0);
+}
+
+#[test]
+fn smoothed_steal_preserves_the_displaced_voice_at_the_event() {
+    let mut hard = engine("sine", 48_000);
+    let mut smooth = engine("sine", 48_000).smooth_voice_stealing();
+    let mut one = engine("sine", 48_000);
+    for pitch in 57..65 {
+        for engine in [&mut hard, &mut smooth] {
+            engine.handle_midi(Midi::NoteOn {
+                note: pitch,
+                velocity: 110,
+            });
+        }
+    }
+    one.handle_midi(Midi::NoteOn {
+        note: 57,
+        velocity: 110,
+    });
+    let mut last = 0.0;
+    for _ in 0..501 {
+        hard.frame(0.0);
+        smooth.frame(0.0);
+        last = one.frame(0.0)[0];
+    }
+    assert!(last.abs() > 0.005);
+    for engine in [&mut hard, &mut smooth] {
+        engine.handle_midi(Midi::NoteOn {
+            note: 67,
+            velocity: 110,
+        });
+    }
+    assert!((smooth.frame(0.0)[0] - hard.frame(0.0)[0] - last).abs() < 1e-6);
+    for _ in 0..384 {
+        smooth.frame(0.0);
+        hard.frame(0.0);
+    }
+    assert!((smooth.frame(0.0)[0] - hard.frame(0.0)[0]).abs() < 1e-6);
+}
+
+#[test]
+fn pedal_holds_only_key_up_voices_and_clears_on_panic() {
+    let mut synth = engine("sine", 48_000);
+    let on = Midi::NoteOn {
+        note: 60,
+        velocity: 100,
+    };
+    let off = Midi::NoteOff { note: 60 };
+    synth.handle_midi_with_id(on, 1);
+    synth.sustain(true);
+    synth.handle_midi_with_id(off, 1);
+    synth.handle_midi_with_id(on, 2);
+    let mut tail = vec![[0.0; 2]; 16_000];
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 2);
+    synth.sustain(false);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 1);
+    synth.sustain(true);
+    synth.handle_midi_with_id(off, 2);
+    synth.handle_midi(Midi::AllNotesOff);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 0);
+    synth.handle_midi(on);
+    synth.handle_midi(off);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 0);
+
+    synth.sustain(true);
+    synth.reset();
+    synth.handle_midi(on);
+    synth.handle_midi(off);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 0);
+}
+
+#[test]
+fn pedal_fifo_repeated_notes_and_outdated_ids_after_steal() {
+    let mut synth = engine("sine", 48_000);
+    let on = Midi::NoteOn {
+        note: 56,
+        velocity: 100,
+    };
+    let off = Midi::NoteOff { note: 56 };
+    synth.sustain(true);
+    synth.handle_midi(on);
+    synth.handle_midi(off);
+    synth.handle_midi(on);
+    synth.handle_midi(off);
+    synth.sustain(false);
+    let mut tail = vec![[0.0; 2]; 16_000];
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 0);
+
+    synth.sustain(true);
+    for id in 0..8 {
+        synth.handle_midi_with_id(on, id);
+    }
+    synth.handle_midi_with_id(off, 4);
+    synth.handle_midi_with_id(on, 8);
+    synth.handle_midi_with_id(off, 4);
+    synth.sustain(false);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 8);
+    synth.handle_midi_with_id(off, 8);
+    synth.process(&mut tail, &[]).unwrap();
+    assert_eq!(synth.active_voices(), 7);
+}

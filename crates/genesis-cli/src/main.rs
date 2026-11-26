@@ -151,6 +151,19 @@ fn render(args: &[String]) -> Result<()> {
 
 fn run(args: &[String]) -> Result<()> {
     match args {
+        [cmd, species] if cmd == "species" => {
+            let programs = genesis_instrument::factory_programs().ok_or("invalid factory genomes")?;
+            let genome = match species.as_str() {
+                "phase" => &programs.phase,
+                "ring" => &programs.ring,
+                "offspring" => &programs.offspring.genome,
+                _ => return Err("species expects phase, ring or offspring".into()),
+            };
+            let mut out = std::io::stdout().lock();
+            serde_json::to_writer_pretty(&mut out, genome)?;
+            writeln!(out)?;
+            Ok(())
+        }
         [cmd, path] if cmd == "validate" => {
             let genome: Genome = load(path)?;
             let snapshot = snapshot(&genome, 42).map_err(|error| format!("{error:?}"))?;
@@ -162,7 +175,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         [cmd, options @ ..] if cmd == "render" => render(options),
-        _ => Err("usage: genesis-cli validate GENOME | render --genome GENOME --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
+        _ => Err("usage: genesis-cli species phase|ring|offspring | validate GENOME | render --genome GENOME --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
     }
 }
 

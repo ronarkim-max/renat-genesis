@@ -30,6 +30,8 @@ pub enum Operator {
         ratio: f32,
     },
     Noise,
+    /// Mono sample supplied by the enclosing ecosystem; zero in a standalone render.
+    Neighbor,
     Adsr {
         attack: f32,
         decay: f32,
@@ -41,6 +43,7 @@ pub enum Operator {
     },
     Vca,
     Mix,
+    Add,
     Ring,
     PhaseMod {
         radians: f32,
@@ -54,12 +57,12 @@ impl Operator {
     pub fn inputs(self) -> &'static [Port] {
         use Port::*;
         match self {
-            Self::Pitch | Self::Velocity | Self::Gate | Self::Noise => &[],
+            Self::Pitch | Self::Velocity | Self::Gate | Self::Noise | Self::Neighbor => &[],
             Self::Sine { .. } | Self::Triangle { .. } => &[Hertz],
             Self::Adsr { .. } => &[Gate],
             Self::Gain { .. } | Self::LowPass { .. } => &[Audio],
             Self::Vca => &[Audio, UnitInterval],
-            Self::Mix | Self::Ring => &[Audio, Audio],
+            Self::Mix | Self::Add | Self::Ring => &[Audio, Audio],
             Self::PhaseMod { .. } => &[Hertz, Audio],
         }
     }
