@@ -34,3 +34,7 @@ cargo test --release --locked -p genesis-core --test p0 benchmark_eight_voices -
 릴리스 벤치마크는 링 변조 패치, 48 kHz / 128 samples / 8 동시 보이스, 출력 기준 10초(3,750 블록), 호스트·워커 없이 실행했다. p99 153.813 µs, p99.9 480.092 µs, 최대 1,760.480 µs, 2,666.667 µs 예산 초과 0회. Linux 가상 환경의 오프라인 측정이며 오디오 장치나 30분 Ableton 측정은 NOT RUN이다. CI는 WAV와 테스트 로그를 `p0-dsp-evidence` 아티팩트로 저장하도록 구성했다.
 
 초기 기본 셸에서 GitHub 복제가 프록시 연결 오류로 실패해 GitHub 커넥터로 문서를 읽고 작업별 네트워크 권한으로 저장소를 복제했다. 블록 테스트의 첫 실행은 96 kHz에서 유지 구간이 5.3 ms로 설계된 12 ms attack보다 짧아 출력 임계값에 실패했다. 같은 임계값과 블록 매트릭스를 유지하고 노트 유지·기록 길이를 늘린 뒤 재실행했다.
+
+- GitHub Actions는 BLOCKED다. [PR 실행 45904307351](https://github.com/ronarkim-max/renat-genesis/actions/runs/45904307351)의 job annotation은 결제 실패 또는 지출 한도 때문에 러너가 시작되지 않았다고 보고했다. 이 실행에서 step 로그와 아티팩트가 생성되지 않았다.
+- 로컬 릴리스 CLI에서 같은 조건의 128 및 1024샘플 블록 WAV를 각각 생성한 뒤 `cmp`로 두 파일 모두 바이트 일치를 확인했다. 로컬 로그는 `artifacts/p0/tests.log`, `artifacts/p0/render.log`에 있다.
+- 구현 및 최초 테스트 증거 커밋은 `42f8eaf22dbfed25f4395e8b4f133491940da518`이다.
