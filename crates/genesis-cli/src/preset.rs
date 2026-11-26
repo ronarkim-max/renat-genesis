@@ -40,6 +40,7 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 fn validate(project: &Project) -> Result<()> {
+    project.patch.prepare_samples()?;
     if project.controls.iter().any(|p| !(0.0..=1.0).contains(p))
         || [(3, 1.0), (4, 6.0), (16, 3.0), (17, 3.0)]
             .iter()

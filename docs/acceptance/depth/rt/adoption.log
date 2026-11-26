@@ -1,0 +1,4 @@
+Live adoption: eight held IDs, bounded crossfade and latest-wins, corrupt replacement rejected, post-fade held RMS 0.151626, max callback 1815.52 us wall / 1818.31 us thread CPU
+"parent.vstpreset" SDK preset, 2905 v3 state bytes, identical recall and bank round trip
+"child.vstpreset" SDK preset, 4796 v3 state bytes, identical recall and bank round trip
+Custom ecosystem A/B RMS-normalized difference 0.960791

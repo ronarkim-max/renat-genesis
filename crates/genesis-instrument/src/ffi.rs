@@ -104,3 +104,35 @@ pub unsafe extern "C" fn genesis_render(
         }
     }
 }
+
+/// Called by process() after rendering. Writes seven normalized VST meter values.
+#[no_mangle]
+pub unsafe extern "C" fn genesis_ecology_meters(instance: *const c_void, out: *mut f64) {
+    let Some(instrument) = (unsafe { instance.cast::<Instrument>().as_ref() }) else {
+        return;
+    };
+    if out.is_null() {
+        return;
+    }
+    let states = instrument.organism_states();
+    let mut meters = [0.; 7];
+    meters[0] = states.len() as f64 / 4.;
+    meters[1] = instrument.active_generation().min(64) as f64 / 64.;
+    for (level, state) in meters[2..6].iter_mut().zip(states) {
+        *level = state.energy as f64;
+    }
+    meters[6] = 1.;
+    unsafe {
+        std::ptr::copy_nonoverlapping(meters.as_ptr(), out, 7);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn genesis_resume_notes(destination: *mut c_void, source: *const c_void) {
+    if destination.is_null() || source.is_null() || destination.cast_const() == source {
+        return;
+    }
+    let destination = unsafe { &mut *destination.cast::<Instrument>() };
+    let source = unsafe { &*source.cast::<Instrument>() };
+    destination.transfer_notes_from(source);
+}

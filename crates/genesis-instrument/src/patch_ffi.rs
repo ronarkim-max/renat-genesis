@@ -24,6 +24,14 @@ pub unsafe extern "C" fn genesis_create_patch(
         .map_or(std::ptr::null_mut(), |i| Box::into_raw(Box::new(i)).cast())
 }
 
+#[repr(C)]
+pub struct CandidateMeasurement {
+    cell: u32,
+    cost: u32,
+    generation: u32,
+    centroid: f32,
+}
+
 /// Called on one background worker owned by the editor controller.
 #[no_mangle]
 pub unsafe extern "C" fn genesis_breed(
@@ -33,8 +41,9 @@ pub unsafe extern "C" fn genesis_breed(
     seed: u64,
     out: *mut u8,
     capacity: usize,
+    measurement: *mut CandidateMeasurement,
 ) -> usize {
-    if out.is_null() || len > 1_048_576 {
+    if measurement.is_null() || out.is_null() || len > 1_048_576 {
         return 0;
     }
     let source = if program == 1 && len > 0 {
@@ -50,6 +59,10 @@ pub unsafe extern "C" fn genesis_breed(
     else {
         return 0;
     };
+    let Some(birth) = child.patch.lineage.last() else {return 0;};
+    let Some(organism) = child.patch.organisms.iter().find(|o|o.genome.id==birth.species) else {return 0;};
+    let Ok(samples)=child.patch.prepare_samples() else {return 0;};
+    let Ok(features)=genesis_core::evolution::evaluate_with_samples(&organism.genome, &samples) else {return 0;};
     let Ok(data) = serde_json::to_vec(&child.patch) else {
         return 0;
     };
@@ -57,6 +70,12 @@ pub unsafe extern "C" fn genesis_breed(
         return 0;
     }
     unsafe {
+        measurement.write(CandidateMeasurement {
+            cell: u32::from(genesis_core::evolution::bin(features)),
+            cost:features.node_frames as u32,
+            generation:birth.generation,
+            centroid:features.centroid_hz,
+        });
         std::ptr::copy_nonoverlapping(data.as_ptr(), out, data.len());
     }
     data.len()

@@ -1,7 +1,9 @@
 mod families;
+mod schedule;
 
 use crate::ir::{NodeId, Operator, Plan, MAX_NODES};
-use families::{Memory, Tables};
+use crate::sample::{PreparedSample, SampleId};
+use families::{Memory, SamplePlayback, Tables};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
@@ -36,6 +38,7 @@ pub struct Event {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum EngineError {
+    MissingAsset(SampleId),
     SampleRate,
     Event(usize),
 }
@@ -93,9 +96,11 @@ impl Default for Voice {
 // plans have empty vectors; note-on, reset and graph execution never resize.
 type VoiceFamilies = Vec<Memory>;
 struct ModelSetup {
+    samples: Vec<Option<SamplePlayback>>,
     tables: &'static Tables,
     slots: [usize; MAX_NODES],
     timbre: f32,
+    amp: Option<schedule::AmpTail>,
 }
 
 impl Voice {
@@ -122,7 +127,13 @@ impl Voice {
     ) -> [f32; 2] {
         let age = self.elapsed as f32 / rate;
         let release_age = self.release_elapsed as f32 / rate;
-        for instruction in plan.active() {
+        let instructions = plan.active();
+        let body = if let Some(tail) = &models.amp {
+            &instructions[..tail.body]
+        } else {
+            instructions
+        };
+        for instruction in body {
             let index = instruction.slot;
             let [a, b] = instruction.inputs.map(|source| self.scratch[source]);
             let state = &mut self.state[index];
@@ -158,6 +169,21 @@ impl Voice {
                 Operator::Add => a + b,
                 Operator::Mix => 0.5 * (a + b),
                 Operator::PhaseMod { radians } => (TAU * phase(state, a, rate) + b * radians).sin(),
+                Operator::SampleGrains { grain_ms, .. } => {
+                    let slot = models.slots[index];
+                    models.tables.granular(
+                        &mut family[slot],
+                        &mut state.rng,
+                        families::Input {
+                            hz: a,
+                            signal: b,
+                            rate,
+                            timbre: models.timbre,
+                        },
+                        grain_ms,
+                        models.samples[slot].as_ref(),
+                    )
+                }
                 op @ (Operator::FeedbackFm { .. }
                 | Operator::Granular { .. }
                 | Operator::Modal { .. }
@@ -181,6 +207,9 @@ impl Voice {
                 }
             };
             self.scratch[index] = flush(value);
+        }
+        if let Some(tail) = &models.amp {
+            tail.finish(self, plan, age, release_age);
         }
         self.elapsed = self.elapsed.saturating_add(1);
         if !self.held {
@@ -244,11 +273,31 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(plan: Plan, sample_rate: u32, seed: u64) -> Result<Self, EngineError> {
+        Self::new_with_samples(plan, sample_rate, seed, &[])
+    }
+
+    /// Resolves immutable, validated sample assets outside the audio callback.
+    pub fn new_with_samples(
+        mut plan: Plan,
+        sample_rate: u32,
+        seed: u64,
+        assets: &[PreparedSample],
+    ) -> Result<Self, EngineError> {
         if !(8_000..=384_000).contains(&sample_rate) {
             return Err(EngineError::SampleRate);
         }
         let rate = sample_rate as f32;
         let mut filter_coefficients = [0.0; MAX_NODES];
+        let mut samples = Vec::new();
+        // Verify dormant branches too, so reactivating a saved branch cannot
+        // silently substitute the built-in source.
+        for instruction in &plan.instructions {
+            if let Operator::SampleGrains { asset, .. } = instruction.operator {
+                if !assets.iter().any(|s| s.id == asset) {
+                    return Err(EngineError::MissingAsset(asset));
+                }
+            }
+        }
         let mut model_count = 0;
         let mut slots = [0; MAX_NODES];
         for instruction in plan.active() {
@@ -257,11 +306,29 @@ impl Engine {
                 instruction.operator,
                 Operator::FeedbackFm { .. }
                     | Operator::Granular { .. }
+                    | Operator::SampleGrains { .. }
                     | Operator::Modal { .. }
                     | Operator::Spectral { .. }
                     | Operator::Chaos { .. }
                     | Operator::WavefoldTable { .. }
             ) {
+                let playback = if let Operator::SampleGrains {
+                    asset, root_note, ..
+                } = instruction.operator
+                {
+                    let source = assets
+                        .iter()
+                        .find(|s| s.id == asset)
+                        .ok_or(EngineError::MissingAsset(asset))?;
+                    let root_hz = 440.0 * 2.0_f32.powf((f32::from(root_note) - 69.0) / 12.0);
+                    Some(SamplePlayback {
+                        samples_per_cycle: source.rate as f32 / root_hz,
+                        source: source.clone(),
+                    })
+                } else {
+                    None
+                };
+                samples.push(playback);
                 slots[index] = model_count;
                 model_count += 1;
             }
@@ -269,14 +336,17 @@ impl Engine {
                 filter_coefficients[index] = 1.0 - (-TAU * hz / rate).exp();
             }
         }
+        let amp = schedule::AmpTail::prepare(&mut plan);
         Ok(Self {
             pitch_ratio: 1.0,
             glide_frames: 0,
             last_note_hz: None,
             models: ModelSetup {
+                samples,
                 tables: Tables::shared(),
                 slots,
                 timbre: 0.0,
+                amp,
             },
             family_voices: std::array::from_fn(|_| vec![Memory::default(); model_count]),
             release_frames: (rate * plan.release_seconds).ceil() as u32,
