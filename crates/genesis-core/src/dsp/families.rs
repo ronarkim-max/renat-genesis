@@ -1,7 +1,7 @@
 //! Version 1 kernels. All wave data are generated locally at setup. The same
 //! prepared lookup tables serve every instance, with per-voice memory only.
 use super::{flush, noise};
-use crate::ir::Operator;
+use crate::{ir::Operator, sample::PreparedSample};
 use std::{f32::consts::TAU, sync::OnceLock};
 
 const CYCLE: usize = 2048;
@@ -10,6 +10,11 @@ const SOURCE_RATE: f32 = 32_000.0;
 const SOURCE_HZ: f32 = 125.0;
 const PARTIALS: usize = 5;
 const MODES: usize = 4;
+
+pub(super) struct SamplePlayback {
+    pub source: PreparedSample,
+    pub samples_per_cycle: f32,
+}
 
 pub(super) struct Input {
     pub hz: f32,
@@ -105,36 +110,64 @@ impl Tables {
         out
     }
 
-    fn granular(
+    pub(super) fn granular(
         &self,
         m: &mut Memory,
         rng: &mut u64,
-        rate: f32,
-        hz: f32,
-        signal: f32,
+        input: Input,
         grain_ms: f32,
+        playback: Option<&SamplePlayback>,
     ) -> f32 {
-        let step = (SOURCE_RATE / SOURCE_HZ) * hz / rate;
+        let Input {
+            rate,
+            hz,
+            signal,
+            timbre,
+        } = input;
+        let signal = signal.clamp(-1.0, 1.0);
+        let grain_ms = (grain_ms + 192.0 * timbre).clamp(8.0, 200.0);
+        let (length, samples_per_cycle) = playback
+            .map_or((SOURCE as f32, SOURCE_RATE / SOURCE_HZ), |p| {
+                (p.source.data.len() as f32, p.samples_per_cycle)
+            });
+        let step = samples_per_cycle * hz / rate;
         let grain_speed = (1.0 + 0.20 * signal) * 1000.0 / (rate * grain_ms);
         if !m.started {
             m.phase[1] = 0.5;
-            m.x[0] = grain_start(rng, signal);
-            m.x[1] = grain_start(rng, signal);
+            m.x[0] = grain_start(rng, signal, length);
+            m.x[1] = grain_start(rng, signal, length);
         }
         let mut sum = 0.0;
         for n in 0..2 {
             let window = 0.5 - 0.5 * self.sine(m.phase[n] + 0.25);
-            sum += lookup(&self.sample, m.x[n]) * window;
+            let sample = match playback {
+                Some(p) => {
+                    let data = &p.source.data;
+                    let index = m.x[n] as usize;
+                    let next = if index + 1 == data.len() {
+                        0
+                    } else {
+                        index + 1
+                    };
+                    data[index] + (data[next] - data[index]) * (m.x[n] - index as f32)
+                }
+                None => lookup(&self.sample, m.x[n]),
+            };
+            sum += sample * window;
             m.x[n] += step;
-            if m.x[n] >= SOURCE as f32 {
-                m.x[n] -= SOURCE as f32;
+            if m.x[n] >= length {
+                m.x[n] -= length;
+                if m.x[n] >= length {
+                    m.x[n] %= length;
+                }
             }
             m.phase[n] += grain_speed;
             if m.phase[n] >= 1.0 {
                 m.phase[n] -= 1.0;
-                m.x[n] = grain_start(rng, signal);
+                m.x[n] = grain_start(rng, signal, length);
             }
         }
+        m.started = true;
         sum
     }
 
@@ -230,10 +263,14 @@ impl Tables {
             Operator::Granular { grain_ms } => self.granular(
                 m,
                 rng,
-                rate,
-                hz,
-                signal,
-                (grain_ms + 192.0 * timbre).clamp(8.0, 200.0),
+                Input {
+                    hz,
+                    signal,
+                    rate,
+                    timbre,
+                },
+                grain_ms,
+                None,
             ),
             Operator::Modal { decay } => self.modal(
                 m,
@@ -252,6 +289,6 @@ impl Tables {
     }
 }
 
-fn grain_start(rng: &mut u64, signal: f32) -> f32 {
-    wrap(noise(rng) * 0.38 + 0.5 + signal * 0.12) * SOURCE as f32
+fn grain_start(rng: &mut u64, signal: f32, length: f32) -> f32 {
+    wrap(noise(rng) * 0.38 + 0.5 + signal * 0.12) * length
 }

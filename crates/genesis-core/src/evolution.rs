@@ -503,6 +503,13 @@ fn powers(samples: &[[f32; 2]], result: &mut [f64; 64]) {
 }
 
 pub fn evaluate(genome: &Genome) -> Result<Descriptors, EvolutionError> {
+    evaluate_with_samples(genome, &[])
+}
+
+pub fn evaluate_with_samples(
+    genome: &Genome,
+    samples: &[crate::sample::PreparedSample],
+) -> Result<Descriptors, EvolutionError> {
     let plan = compile(genome)?;
     let patterns: &[&[(usize, u8, u8)]] = &[
         &[(0, 57, 100), (3000, 57, 0)],
@@ -522,8 +529,8 @@ pub fn evaluate(genome: &Genome) -> Result<Descriptors, EvolutionError> {
     let mut overloaded = false;
     let mut buffer = vec![[0.0; 2]; FRAMES];
     for pattern in patterns {
-        let mut engine =
-            Engine::new(plan.clone(), RATE, 73).map_err(|_| EvolutionError::InvalidRecord)?;
+        let mut engine = Engine::new_with_samples(plan.clone(), RATE, 73, samples)
+            .map_err(|_| EvolutionError::InvalidRecord)?;
         let events: Vec<_> = pattern
             .iter()
             .map(|&(frame, note, velocity)| Event {

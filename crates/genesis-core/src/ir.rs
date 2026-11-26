@@ -51,6 +51,11 @@ pub enum Operator {
     FeedbackFm {
         feedback: f32,
     },
+    SampleGrains {
+        grain_ms: f32,
+        asset: crate::sample::SampleId,
+        root_note: u8,
+    },
     Granular {
         grain_ms: f32,
     },
@@ -83,6 +88,7 @@ impl Operator {
             Self::Mix | Self::Add | Self::Ring => &[Audio, Audio],
             Self::PhaseMod { .. }
             | Self::FeedbackFm { .. }
+            | Self::SampleGrains { .. }
             | Self::Granular { .. }
             | Self::Modal { .. }
             | Self::Spectral { .. }
@@ -119,6 +125,11 @@ impl Operator {
             | Self::Spectral { stretch: value }
             | Self::Chaos { instability: value }
             | Self::WavefoldTable { shape: value } => (0.0..=1.0).contains(&value),
+            Self::SampleGrains {
+                grain_ms,
+                root_note,
+                ..
+            } => root_note <= 127 && (8.0..=200.0).contains(&grain_ms),
             Self::Granular { grain_ms } => (8.0..=200.0).contains(&grain_ms),
             Self::Modal { decay } => (0.02..=3.0).contains(&decay),
             Self::Gain { linear } => (0.0..=2.0).contains(&linear),

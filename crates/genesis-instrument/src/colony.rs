@@ -2,7 +2,7 @@
 //! Rendering, structural validation, and history growth never run in process().
 use crate::{
     bank::{GraftSite, Patch, Routing},
-    ecology::Traits,
+    ecology::{RuleGenome, Traits},
     Instrument,
 };
 use genesis_core::{
@@ -12,6 +12,8 @@ use genesis_core::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+pub mod schedule;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +25,8 @@ pub struct Birth {
     pub seed: u64,
     pub edit: Edit,
     pub inherited_traits: Traits,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inherited_rules: Option<RuleGenome>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -101,7 +105,9 @@ fn make_child(
     seed: u64,
 ) -> Result<Patch, String> {
     let [a, b] = parents;
-    candidate.audition().map_err(|e| format!("{e:?}"))?;
+    let samples = patch.prepare_samples().map_err(|e| e.to_string())?;
+    genesis_core::evolution::evaluate_with_samples(&candidate.genome, &samples)
+        .map_err(|e| format!("{e:?}"))?;
     if candidate.genome.graph == patch.organisms[a].genome.graph {
         return Err("identical graph".into());
     }
@@ -111,6 +117,15 @@ fn make_child(
             .resize(next.organisms.len(), Traits::default());
     }
     let traits = next.behavior[a].breed(next.behavior[b], seed);
+    let rules = if next.rules.is_empty() {
+        None
+    } else {
+        Some(
+            next.rules[a]
+                .offspring(&next.rules[b], seed)
+                .ok_or("invalid parental behavior rules")?,
+        )
+    };
     let mut organism = next.organisms[a].clone();
     let root = audio_site(&candidate.genome, patch.recipient.node).ok_or("no child audio root")?;
     let donor_root =
@@ -127,6 +142,7 @@ fn make_child(
         seed,
         edit: candidate.edit,
         inherited_traits: traits,
+        inherited_rules: rules.clone(),
     });
     organism.genome = candidate.genome;
     // Competition chooses the departing slot. Mark the new organism by a
@@ -134,9 +150,15 @@ fn make_child(
     if let Some(slot) = retire {
         next.organisms[slot] = organism;
         next.behavior[slot] = traits;
+        if let Some(rules) = rules {
+            next.rules[slot] = rules;
+        }
     } else {
         next.organisms.push(organism);
         next.behavior.push(traits);
+        if let Some(rules) = rules {
+            next.rules.push(rules);
+        }
     }
     let weight = patch
         .routes
@@ -195,6 +217,17 @@ pub fn reproduce(
     seed: u64,
     constraints: &Constraints,
 ) -> Result<Generation, String> {
+    reproduce_bounded(patch, seed, constraints, 48, &|| Ok(()))
+}
+
+fn reproduce_bounded(
+    patch: &Patch,
+    seed: u64,
+    constraints: &Constraints,
+    proposals: usize,
+    checkpoint: &impl Fn() -> Result<(), String>,
+) -> Result<Generation, String> {
+    checkpoint()?;
     if patch.lineage.len() >= 64 {
         return Err("lineage limit reached".into());
     }
@@ -219,14 +252,20 @@ pub fn reproduce(
     let mut rng = Sequence(seed);
     // Choose among the other viable mates; resource energy ranks competitors.
     let b = eligible[1 + rng.index(eligible.len() - 1)];
+    let protected_link = |slot, from, to| {
+        (from == slot && constraints.protected.contains(&to))
+            || (to == slot && constraints.protected.contains(&from))
+    };
     let retire = if n == 4 {
         let slot = eligible.iter().rev().copied().find(|&i| {
             i != a
                 && i != b
-                && !patch.routes.iter().any(|r| {
-                    (r.from == i && constraints.protected.contains(&r.to))
-                        || (r.to == i && constraints.protected.contains(&r.from))
-                })
+                && !constraints.nodes.contains_key(&i)
+                && !patch.routes.iter().any(|r| protected_link(i, r.from, r.to))
+                && !patch
+                    .feature_routes
+                    .iter()
+                    .any(|r| protected_link(i, r.from, r.to))
         });
         Some(slot.ok_or("no eligible retirement slot")?)
     } else {
@@ -237,7 +276,8 @@ pub fn reproduce(
     let mut rejected = BTreeMap::new();
     let source = &patch.organisms[a].genome;
     let donor = &patch.organisms[b].genome;
-    for _ in 0..48 {
+    for _ in 0..proposals {
+        checkpoint()?;
         let action = ACTIONS[rng.index(ACTIONS.len())];
         let edit_seed = rng.draw();
         let outcome = propose(source, donor, action, edit_seed, &locks)
@@ -245,18 +285,19 @@ pub fn reproduce(
             .and_then(|c| make_child(patch, c, [a, b], retire, constraints, edit_seed));
         match outcome {
             Ok(child) => {
+                checkpoint()?;
                 return Ok(Generation {
                     parent_energy: energy,
                     parent_rms: rms,
                     rejected,
                     patch: child,
-                })
+                });
             }
             Err(reason) => *rejected.entry(reason).or_default() += 1,
         }
     }
     Err(format!(
-        "no accepted child within 48 proposals: {rejected:?}"
+        "no accepted child within {proposals} proposals: {rejected:?}"
     ))
 }
 

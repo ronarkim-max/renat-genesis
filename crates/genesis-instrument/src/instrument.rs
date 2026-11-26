@@ -44,6 +44,44 @@ pub struct Instrument {
 }
 
 impl Instrument {
+    /// Rearticulate the bounded ledger in a different, already prepared
+    /// ecosystem. Host note IDs and pedal-held keys survive model changes.
+    /// The caller crossfades old phase/envelope memory into the new voices.
+    pub(crate) fn transfer_notes_from(&mut self, source: &Self) {
+        self.sustain(source.pedal);
+        for note in source.held.into_iter().flatten() {
+            self.midi_with_id(
+                Midi::NoteOn {
+                    note: note.key,
+                    velocity: note.velocity,
+                },
+                note.id,
+            );
+            if !note.down {
+                self.midi_with_id(Midi::NoteOff { note: note.key }, note.id);
+            }
+        }
+    }
+
+    pub fn active_generation(&self) -> u32 {
+        if self.program == 0 {
+            0
+        } else {
+            self.bank[self.program - 1].generation
+        }
+    }
+
+    /// Offline replay only. Retain held keys and the surviving genomes' exact
+    /// voice and resource states; the new offspring starts at the scheduled sample.
+    pub(crate) fn inherit_colony(&mut self, old: &mut Self, survivors: &[bool; 4]) {
+        debug_assert_eq!((self.program, old.program), (1, 1));
+        self.held = old.held;
+        self.pedal = old.pedal;
+        self.activate();
+        self.bank[0].inherit_offline(&mut old.bank[0], survivors);
+        self.started = old.started;
+    }
+
     pub fn organism_states(&self) -> &[crate::ecology::OrganismState] {
         if self.program == 0 {
             &[]
@@ -257,5 +295,43 @@ impl Instrument {
         } else {
             frame.map(|x| x * self.fade)
         }
+    }
+}
+
+#[cfg(test)]
+mod adoption_tests {
+    use super::*;
+
+    #[test]
+    fn held_ids_and_pedal_releases_survive_prepared_engine_transfer() {
+        let mut source = Instrument::new(24_000).unwrap();
+        let mut child = Instrument::new(24_000).unwrap();
+        child.set_parameter(4, 5.0 / 6.0);
+        source.sustain(true);
+        for id in [1, 2] {
+            source.midi_with_id(
+                Midi::NoteOn {
+                    note: 57,
+                    velocity: 90,
+                },
+                id,
+            );
+        }
+        source.midi_with_id(Midi::NoteOff { note: 57 }, 1);
+        child.transfer_notes_from(&source);
+        assert!(child.pedal);
+        assert_eq!(
+            child
+                .held
+                .into_iter()
+                .flatten()
+                .map(|n| (n.id, n.down))
+                .collect::<Vec<_>>(),
+            vec![(1, false), (2, true)]
+        );
+        child.sustain(false);
+        assert_eq!(child.held.into_iter().flatten().count(), 1);
+        child.midi_with_id(Midi::NoteOff { note: 57 }, 2);
+        assert_eq!(child.held.into_iter().flatten().count(), 0);
     }
 }

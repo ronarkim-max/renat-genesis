@@ -7,9 +7,11 @@ pub mod ecology;
 mod ffi;
 mod instrument;
 pub mod lineage;
-mod modulation;
+pub mod modulation;
+pub mod feature_routes;
 mod patch_dsp;
 mod patch_ffi;
+mod inspector;
 pub use instrument::{Instrument, CONTROL_DEFAULTS, PROGRAM_NAMES};
 
 use genesis_core::{

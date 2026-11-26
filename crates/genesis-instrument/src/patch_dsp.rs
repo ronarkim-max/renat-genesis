@@ -12,10 +12,16 @@ struct Species {
     amp_node: u32,
     pan: f32,
     gain: f32,
+    tuning: f32,
 }
 
 impl Species {
-    fn prepare(organism: &Organism, rate: u32, seed: u64) -> Option<Self> {
+    fn prepare(
+        organism: &Organism,
+        rate: u32,
+        seed: u64,
+        samples: &[genesis_core::sample::PreparedSample],
+    ) -> Option<Self> {
         let env = organism
             .genome
             .graph
@@ -32,18 +38,25 @@ impl Species {
         else {
             return None;
         };
-        if !(-1.0..=1.0).contains(&organism.pan) || !(0.0..=2.0).contains(&organism.gain) {
+        if !(-24.0..=24.0).contains(&organism.tune_semitones)
+            || !(-1.0..=1.0).contains(&organism.pan)
+            || !(0.0..=2.0).contains(&organism.gain)
+        {
             return None;
         }
-        let engine = Engine::new(compile(&organism.genome).ok()?, rate, seed)
-            .ok()?
-            .smooth_voice_stealing();
+        let mut engine =
+            Engine::new_with_samples(compile(&organism.genome).ok()?, rate, seed, samples)
+                .ok()?
+                .smooth_voice_stealing();
+        let tuning = (organism.tune_semitones / 12.).exp2();
+        engine.set_pitch_ratio(tuning);
         Some(Self {
             engine,
             envelope: [attack, decay, sustain, release],
             amp_node: organism.amp_node,
             pan: organism.pan,
             gain: organism.gain,
+            tuning,
         })
     }
 
@@ -104,9 +117,12 @@ impl Space {
 
 pub(crate) struct Population {
     original: Vec<Species>,
+    pub(crate) generation: u32,
     offspring: Species,
     recipient: usize,
     routes: Vec<Routing>,
+    features: crate::feature_routes::FeatureBus,
+    matrix: crate::modulation::Matrix,
     previous: [f32; 4],
     ecology: Ecology,
     child_ecology: Ecology,
@@ -133,6 +149,19 @@ pub(crate) struct Population {
 }
 
 impl Population {
+    pub(crate) fn inherit_offline(&mut self, previous: &mut Self, survives: &[bool; 4]) {
+        self.ecology.inherit_clock(&previous.ecology, survives);
+        for (i, &survives) in survives.iter().enumerate() {
+            if survives {
+                std::mem::swap(
+                    &mut self.original[i].engine,
+                    &mut previous.original[i].engine,
+                );
+                self.previous[i] = previous.previous[i];
+            }
+        }
+    }
+
     pub(crate) fn organism_states(&self) -> &[crate::ecology::OrganismState] {
         if self.current[3] >= 0.5 {
             self.child_ecology.organisms()
@@ -142,6 +171,7 @@ impl Population {
     }
 
     pub(crate) fn prepare(patch: Patch, rate: u32) -> Option<Self> {
+        let samples = patch.prepare_samples().ok()?;
         let n = patch.organisms.len();
         let tone = [
             patch.cutoff_hz,
@@ -175,27 +205,47 @@ impl Population {
         {
             return None;
         }
-        let original = patch
+        let mut original = patch
             .organisms
             .iter()
             .enumerate()
-            .map(|(i, o)| Species::prepare(o, rate, patch.seed.wrapping_add(i as u64)))
+            .map(|(i, o)| Species::prepare(o, rate, patch.seed.wrapping_add(i as u64), &samples))
             .collect::<Option<Vec<_>>>()?;
+        // Monitor controls isolate the mix only. Muted voices still excite their neighbours.
+        let soloed = patch.organisms.iter().any(|o| o.solo);
+        for (voice, organism) in original.iter_mut().zip(&patch.organisms) {
+            if organism.muted || (soloed && !organism.solo) {
+                voice.gain = 0.;
+            }
+        }
         let recipient = patch.recipient.organism;
         let mut child = patch.organisms[recipient].clone();
         child.genome = patch.offspring().ok()?.genome;
-        let offspring = Species::prepare(&child, rate, patch.seed.wrapping_add(recipient as u64))?;
+        let offspring = Species::prepare(
+            &child,
+            rate,
+            patch.seed.wrapping_add(recipient as u64),
+            &samples,
+        )?;
         let mut genes = patch.behavior;
         if genes.is_empty() {
             genes.resize(n, Default::default());
         }
-        let ecology = Ecology::with_traits(&genes, rate);
+        let mut rules = patch.rules;
+        let ecology = Ecology::prepare(&genes, &rules, rate)?;
         genes[recipient] = genes[recipient].breed(genes[patch.donor.organism], patch.seed);
-        let child_ecology = Ecology::with_traits(&genes, rate);
+        if !rules.is_empty() {
+            rules[recipient] =
+                rules[recipient].offspring(&rules[patch.donor.organism], patch.seed)?;
+        }
+        let child_ecology = Ecology::prepare(&genes, &rules, rate)?;
         let mut pop = Self {
+            generation: patch.lineage.len() as u32,
             original,
             offspring,
             recipient,
+            features: crate::feature_routes::FeatureBus::prepare(&patch.feature_routes, n, rate)?,
+            matrix: crate::modulation::Matrix::prepare(&patch.matrix, rate)?,
             routes: patch.routes,
             previous: [0.0; 4],
             ecology,
@@ -250,6 +300,8 @@ impl Population {
         for s in self.species() {
             s.engine.reset();
         }
+        self.matrix.reset();
+        self.features.reset();
         self.ecology.reset();
         self.child_ecology.reset();
         self.previous = [0.0; 4];
@@ -293,7 +345,7 @@ impl Population {
             let ratio =
                 (((self.values[19] - 0.5) * 24.0 + (self.values[20] - 0.5) * 4.0) / 12.0).exp2();
             for s in self.species() {
-                s.engine.set_pitch_ratio(ratio);
+                s.engine.set_pitch_ratio(s.tuning * ratio);
             }
         } else if id == 21 {
             let seconds = value * value * 0.75;
@@ -312,22 +364,28 @@ impl Population {
             .iter()
             .copied()
             .fold(0.0f32, |a, b| a.max(b.abs()));
-        let routed = modulation(
-            (v[16] * 3.0).round() as usize,
-            (v[17] * 3.0).round() as usize,
+        let signals = [
+            lfo,
+            2.0 * self.velocity - 1.0,
+            2.0 * self.envelope_follower - 1.0,
+            2.0 * route_signal - 1.0,
+        ];
+        let base = modulation(
+            (v[16] * 3.).round() as usize,
+            (v[17] * 3.).round() as usize,
             v[18],
-            [
-                lfo,
-                2.0 * self.velocity - 1.0,
-                2.0 * self.envelope_follower - 1.0,
-                2.0 * route_signal - 1.0,
-            ],
+            signals,
         );
+        let routed = self.matrix.tick(signals, base);
         let depth = (self.tone[3] + (v[13] - 0.5) * 1.5).clamp(0., 1.);
         let shape = (2.0 * v[5] - 1.0 + depth * lfo + routed[0]).clamp(-1., 1.);
-        for s in self.species() {
-            s.engine.set_timbre(shape);
+        for (i, s) in self.original.iter_mut().enumerate() {
+            s.engine
+                .set_timbre((shape + self.features.offsets[i]).clamp(-1., 1.));
         }
+        self.offspring
+            .engine
+            .set_timbre((shape + self.features.offsets[self.recipient]).clamp(-1., 1.));
         self.amount = routed[1];
         self.image = routed[3];
         let cutoff = (self.tone[0] * (7.0 * (v[10] - 0.5) + 2.0 * routed[2]).exp2())
@@ -398,6 +456,12 @@ impl Population {
             stereo[0] += level[0] * (1.0 - pan);
             stereo[1] += level[1] * (1.0 + pan);
         }
+        let states = if crossover >= 0.5 {
+            self.child_ecology.organisms()
+        } else {
+            self.ecology.organisms()
+        };
+        self.features.observe(self.previous, states);
         self.idle_frames = if sounding { 0 } else { self.idle_frames + 1 };
         if self.idle_frames >= (3.0 * self.rate) as u32 {
             self.filter = [[0.0; 2]; 2];

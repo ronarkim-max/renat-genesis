@@ -23,6 +23,7 @@
 #include <vector>
 #include <thread>
 #include <future>
+#include <cstdio>
 #include "public.sdk/source/common/memorystream.h"
 
 namespace Genesis {
@@ -253,6 +254,7 @@ struct PreparedRestore {
     Snapshot snapshot;
     void* engine = nullptr;
     PreparedRestore* next = nullptr;
+    bool liveAdoption = false;
     ~PreparedRestore() { if (engine) genesis_destroy(engine); }
 };
 
@@ -318,6 +320,7 @@ public:
         processContextRequirements.needTransportState();
     }
     ~Processor() override {
+        delete fading;
         delete pending.exchange(nullptr);
         reclaimRetired();
         if (engine) genesis_destroy(engine);
@@ -359,6 +362,8 @@ public:
             applied = latest;
             resetPlayback();
         } else if (!active && isActive) {
+            delete fading;
+            fading = nullptr;
             delete pending.exchange(nullptr);
             reclaimRetired();
             genesis_destroy(engine);
@@ -387,12 +392,16 @@ public:
             if (message->getAttributes()->getBinary("state", data, size) != kResultOk ||
                 !data || size > (1u << 20) + 256) return kResultFalse;
             MemoryStream stream(const_cast<void*>(data),size);
-            return setState(&stream);
+            return prepareRestore(&stream, true);
         }
         return AudioEffect::notify(message);
     }
 
     tresult PLUGIN_API setState(IBStream* stream) override {
+        return prepareRestore(stream, false);
+    }
+
+    tresult prepareRestore(IBStream* stream, bool live) {
         try {
             reclaimRetired();
             Payload payload;
@@ -403,7 +412,11 @@ public:
             if (isActive || !payload.empty()) {
                 request->engine = prepareEngine(processSetup.sampleRate, payload);
                 if (!request->engine) return kResultFalse;
+                for (size_t i = 0; i < request->snapshot.levels.size(); ++i)
+                    genesis_param(request->engine, static_cast<unsigned>(i), request->snapshot.levels[i]);
+                genesis_reset(request->engine);
             }
+            request->liveAdoption = live;
             request->snapshot.restore = requested.restore + 1;
             requested = request->snapshot;
             customPayload = std::move(payload);
@@ -503,6 +516,19 @@ public:
             frame = end;
         } while (frame < data.numSamples);
 
+        if (data.numSamples > 0 && data.outputParameterChanges) {
+            meterCountdown -= data.numSamples;
+            if (restored || meterCountdown <= 0) {
+                meterCountdown = static_cast<int32>(processSetup.sampleRate/20.);
+                std::array<double,7> meters{};
+                genesis_ecology_meters(engine,meters.data());
+                for (unsigned i=0;i<meters.size();++i) {
+                    int32 queueIndex=0, pointIndex=0;
+                    if (auto* queue=data.outputParameterChanges->addParameterData(96+i,queueIndex))
+                        queue->addPoint(lastFrame,meters[i],pointIndex);
+                }
+            }
+        }
         applied = levels;
         if (restored || initial != levels) outgoing.store({levels, consumedRestore});
         return kResultOk;
@@ -516,12 +542,15 @@ private:
     PublishedSnapshot outgoing;
     std::atomic<PreparedRestore*> pending{nullptr}, retired{nullptr};
     static_assert(std::atomic<PreparedRestore*>::is_always_lock_free);
+    PreparedRestore* fading = nullptr;
+    int32 fadeFrames = 0, fadePosition = 0;
     std::uint64_t consumedRestore = 0;
     Levels applied = defaults;
     void* engine = nullptr;
     bool processing = false;
     bool playing = false;
     int64 nextTransportFrame = 0;
+    int32 meterCountdown=0;
 
     Levels projectLevels() const {
         const auto audio = outgoing.readOnUI();
@@ -537,22 +566,38 @@ private:
         }
     }
 
+    void retire(PreparedRestore* request) {
+        // Only this producer appends; a UI detach can cause at most one retry.
+        auto* head = retired.load();
+        do { request->next = head; } while (!retired.compare_exchange_strong(head, request));
+    }
+
     bool receiveRestore() {
-        if (!pending.load()) return false;
+        // A second adoption waits until the previous crossfade completes. The
+        // UI can replace its unconsumed pending request with a newer decision.
+        if (fading || !pending.load()) return false;
         auto* request = pending.exchange(nullptr);
         if (!request) return false;
         if (engine) std::swap(engine, request->engine);
         consumedRestore = request->snapshot.restore;
         applied = request->snapshot.levels;
-        resetPlayback();
-        // One producer, one UI consumer. The consumer only exchanges the
-        // head with nullptr, so a strong CAS can fail at most once per push.
-        auto* head = retired.load();
-        do { request->next = head; } while (!retired.compare_exchange_strong(head, request));
+        if (processing && request->liveAdoption && request->engine && engine) {
+            genesis_resume_notes(engine, request->engine);
+            fading = request;
+            fadeFrames = std::max<int32>(1, static_cast<int32>(std::ceil(.008 * processSetup.sampleRate)));
+            fadePosition = 0;
+        } else {
+            playing = false;
+            retire(request);
+        }
         return true;
     }
 
     void resetPlayback() {
+        if (fading) {
+            retire(fading);
+            fading = nullptr;
+        }
         playing = false;
         if (!engine) return;
         for (size_t i = 0; i < applied.size(); ++i)
@@ -572,6 +617,27 @@ private:
     }
 
     void render(float* left, float* right, int32 frame, int32 end) {
+        // During live adoption, bound work and memory to two prepared engines
+        // and one 128-frame workspace. Reclaim only on the non-RT side.
+        if (fading) {
+            std::array<float, 128> oldLeft, oldRight, newLeft, newRight;
+            while (fading && frame < end) {
+                const auto size = std::min({end - frame, fadeFrames - fadePosition, int32(128)});
+                genesis_render(fading->engine, oldLeft.data(), oldRight.data(), size);
+                genesis_render(engine, newLeft.data(), newRight.data(), size);
+                for (int32 i = 0; i < size; ++i) {
+                    const float phase = static_cast<float>(++fadePosition) / fadeFrames;
+                    if (left) left[frame+i] = oldLeft[i] + phase * (newLeft[i] - oldLeft[i]);
+                    if (right && right != left) right[frame+i] = oldRight[i] + phase * (newRight[i] - oldRight[i]);
+                }
+                frame += size;
+                if (fadePosition == fadeFrames) {
+                    retire(fading);
+                    fading = nullptr;
+                }
+            }
+        }
+        if (frame == end) return;
         if (left && right && left != right) {
             genesis_render(engine, left + frame, right + frame, end - frame);
             return;
@@ -589,7 +655,7 @@ private:
     }
 };
 
-class Controller final : public EditController, public IMidiMapping, public GenesisProgramSource {
+class Controller final : public EditController, public IMidiMapping, public GenesisProgramSource, public GenesisGallery {
 public:
     static FUnknown* make(void*) { return static_cast<IEditController*>(new Controller); }
     tresult PLUGIN_API initialize(FUnknown* host) override {
@@ -624,6 +690,10 @@ public:
         addRange(19, STR16("Tune"), STR16("st"), -12., 12.);
         addRange(pitchBendId, STR16("Performance Bend"), STR16("st"), -2., 2.);
         addRange(21, STR16("Glide"));
+        const TChar* meterTitles[]={STR16("Population"),STR16("Generation"),STR16("Energy 1"),
+            STR16("Energy 2"),STR16("Energy 3"),STR16("Energy 4"),STR16("Telemetry active")};
+        for (unsigned i=0;i<7;++i)
+            parameters.addParameter(meterTitles[i],nullptr,0,0.,ParameterInfo::kIsReadOnly|ParameterInfo::kIsHidden,96+i);
         auto* sustain = new StringListParameter(STR16("MIDI Sustain"), sustainId, nullptr,
                                                 ParameterInfo::kIsHidden | ParameterInfo::kIsList);
         sustain->appendString(STR16("Off"));
@@ -661,10 +731,30 @@ public:
         }
     }
 
+    const char* candidateInfo() override {
+        breedingLabel();
+        if (candidate.empty() || choices.empty()) return job.valid() ? "Rendering candidates" : "No staged candidates";
+        const auto& m=choices[selectedChoice].measurement;
+        std::snprintf(galleryText,sizeof(galleryText),"%u / %u   Gen %u   Bin %u   %.0f Hz",
+            unsigned(selectedChoice+1), unsigned(choices.size()), m.generation,m.cell,double(m.centroid));
+        return galleryText;
+    }
+    void stepCandidate(int delta) override {
+        breedingLabel();
+        if (choices.empty() || candidate.empty()) return;
+        const auto n=static_cast<int>(choices.size());
+        selectedChoice=(static_cast<int>(selectedChoice)+(delta<0?-1:1)+n)%n;
+        candidate=choices[selectedChoice].patch;
+    }
+
     const char* breedingLabel() override {
         if (job.valid()) {
             if (job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return "Searching...";
-            try { candidate = job.get(); } catch (...) { candidate.clear(); }
+            try {
+                choices=job.get();
+                selectedChoice=0;
+                candidate=choices.empty()?Payload{}:choices.front().patch;
+            } catch (...) { choices.clear(); candidate.clear(); }
             failed = candidate.empty();
         }
         if (sourceRevision != editorRevision || sourceProgram != getParamNormalized(programId)) {
@@ -691,33 +781,35 @@ public:
                 if (!index) return;
                 auto seed = ++sequence;
                 job = std::async(std::launch::async,[index, seed, bytes=editorPayload] {
-                    Payload result(1u << 20);
-                    result.resize(genesis_breed(index,bytes.data(),bytes.size(),seed,result.data(),result.size()));
-                    return result;
+                    std::vector<Choice> cells;
+                    for (unsigned trial=0; trial<4; ++trial) {
+                        Choice child;
+                        child.patch.resize(1u << 20);
+                        child.patch.resize(genesis_breed(index,bytes.data(),bytes.size(),
+                            seed + trial*0x9e3779b9ULL,child.patch.data(),child.patch.size(),&child.measurement));
+                        if (child.patch.empty()) continue;
+                        auto stored=std::find_if(cells.begin(),cells.end(),[&](const Choice& e){
+                            return e.measurement.cell==child.measurement.cell;
+                        });
+                        if (stored==cells.end()) cells.push_back(std::move(child));
+                        else if (child.measurement.cost<stored->measurement.cost) *stored=std::move(child);
+                    }
+                    return cells;
                 });
                 return;
             }
-            auto previous = editorPayload;
-            auto previousProgram = levels[programId];
-            levels[programId] = undo ? undoProgram : 1./6.;
-            MemoryStream stream;
-            if (writeState(&stream,levels,undo ? undoPayload : candidate) != kResultOk) return;
-            auto message = owned(allocateMessage());
-            if (!message) return;
-            message->setMessageID("Genesis.Adopt");
-            if (message->getAttributes()->setBinary("state",stream.getData(),static_cast<uint32>(stream.getSize())) != kResultOk ||
-                sendMessage(message) != kResultOk) return;
-            stream.seek(0,IBStream::kIBSeekSet,nullptr);
-            if (setComponentState(&stream) != kResultOk) return;
-            hasUndo = !undo;
-            undoRevision = editorRevision;
-            undoPayload = std::move(previous);
-            undoProgram = previousProgram;
-            candidate.clear();
-            failed = false;
-            setDirty(true);
-            if (componentHandler) componentHandler->restartComponent(kParamValuesChanged);
+            commitProgram(levels, undo ? undoPayload : candidate, undo ? undoProgram : 1./6., !undo);
         } catch (...) { failed = true; }
+    }
+
+    bool applyInspector(const std::uint8_t* data, std::size_t size) override {
+        if (!data || size == 0 || size > (1u << 20)) return false;
+        try {
+            Levels levels;
+            for (ParamID id = 0; id < levels.size(); ++id)
+                levels[id] = normalized(id, getParamNormalized(id));
+            return commitProgram(levels, Payload(data, data + size), 1./6., true);
+        } catch (const std::bad_alloc&) { return false; }
     }
 
     GenesisProgramData currentProgramData() const override {
@@ -745,8 +837,37 @@ public:
     }
 
 private:
+    bool commitProgram(Levels levels, const Payload& payload, double targetProgram, bool remember) {
+        auto previous = editorPayload;
+        auto previousProgram = levels[programId];
+        levels[programId] = targetProgram;
+        MemoryStream stream;
+        if (writeState(&stream,levels,payload) != kResultOk) return false;
+        auto message = owned(allocateMessage());
+        if (!message) return false;
+        message->setMessageID("Genesis.Adopt");
+        if (message->getAttributes()->setBinary("state",stream.getData(),static_cast<uint32>(stream.getSize())) != kResultOk ||
+            sendMessage(message) != kResultOk) return false;
+        stream.seek(0,IBStream::kIBSeekSet,nullptr);
+        if (setComponentState(&stream) != kResultOk) return false;
+        hasUndo = remember;
+        undoRevision = editorRevision;
+        undoPayload = std::move(previous);
+        undoProgram = previousProgram;
+        candidate.clear();
+        failed = false;
+        setDirty(true);
+        if (componentHandler) componentHandler->restartComponent(kParamValuesChanged);
+        return true;
+    }
+
     StringListParameter* programNames = nullptr; // owned by ParameterContainer
-    std::future<Payload> job;
+    struct Choice { Payload patch; GenesisMeasurement measurement {}; };
+    std::future<std::vector<Choice>> job;
+    std::vector<Choice> choices;
+    size_t selectedChoice=0;
+    char galleryText[96] {};
+
     Payload candidate, undoPayload;
     double sourceProgram = 0., undoProgram = 0.;
     std::uint64_t sourceRevision = 0, undoRevision = 0, sequence = 41;

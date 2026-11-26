@@ -1,9 +1,13 @@
 #include "editor.h"
 #include "engine.h"
+#include "inspector.h"
 #include "program_state.h"
 #include "public.sdk/source/vst/vstguieditor.h"
 #include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
 #include "vstgui/lib/cgraphicspath.h"
+#include "vstgui/lib/cfileselector.h"
+#include <filesystem>
+#include <fstream>
 #include "vstgui/lib/events.h"
 
 #if SMTG_OS_LINUX
@@ -596,6 +600,8 @@ private:
     bool ready {};
     Clock::time_point refreshAt {};
 };
+#include "voice_lab.inc"
+
 class GenesisEditor final : public Steinberg::Vst::VSTGUIEditor,
                             public Steinberg::IPlugViewContentScaleSupport {
 public:
@@ -638,8 +644,10 @@ public:
     CMessageResult notify(CBaseObject* sender, const char* message) override {
         if (frame && getController()) {
             const bool legacy = program(*getController()) == 0;
-            for (auto view : legacyViews) view->setVisible(legacy);
-            for (auto view : synthViews) view->setVisible(!legacy);
+            bool perform = !lab || !lab->isVisible();
+            for (auto view : auditionViews) view->setVisible(perform);
+            for (auto view : legacyViews) view->setVisible(legacy && perform);
+            for (auto view : synthViews) view->setVisible(!legacy && perform);
         }
         return VSTGUIEditor::notify(sender,message);
     }
@@ -676,8 +684,8 @@ public:
         frame->addView(new BreedView(ctl));
         frame->addView(new Choice({24,116,209,508},4,7,ctl));
         frame->addView(new Choice({551,15,745,51},3,2,ctl));
-        frame->addView(new VoiceAudition({249,170,420,196},true,ctl));
-        frame->addView(new VoiceAudition({429,170,610,196},false,ctl));
+        auditionViews={new VoiceAudition({249,170,420,196},true,ctl),new VoiceAudition({429,170,610,196},false,ctl)};
+        for(auto view:auditionViews) frame->addView(view);
         frame->addView(new ParameterDial({784,8,1014,55},{2,"Output",ink,true},ctl));
         frame->addView(new ParameterDial({30,541,201,588},{20,"Pitch bend",muted,true},ctl));
 
@@ -716,11 +724,15 @@ public:
             v->setVisible(program(ctl)!=0);
         }
         add({659,586,1006,639},18,acid,true);
+        lab=new VoiceLab(ctl);
+        frame->addView(lab);
+        frame->addView(new LabSwitch(*lab));
         if (scale != 1.f) frame->setZoom(scale);
         setIdleRate(33);
         return true;
     }
     void PLUGIN_API close() override {
+        lab=nullptr; auditionViews.clear();
         legacyViews.clear();
         synthViews.clear();
         if (frame) {
@@ -731,7 +743,8 @@ public:
 private:
     double scale {1.};
     double dpi {1.};
-    std::vector<CView*> synthViews, legacyViews;
+    VoiceLab* lab {};
+    std::vector<CView*> synthViews, legacyViews, auditionViews;
 };
 
 } // namespace

@@ -1,6 +1,7 @@
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "public.sdk/source/common/memorystream.h"
 #include "public.sdk/source/vst/vstpresetfile.h"
@@ -642,6 +643,74 @@ void customPresetTest(const VST3::Hosting::PluginFactory& factory,
                   << " v3 state bytes, identical recall and bank round trip" << std::endl;
         return first;
     };
+    // Exercise the same controller-to-processor message as native adoption.
+    // SDK preset/state recall above intentionally restarts from a cold engine.
+    auto componentState = [&](const std::filesystem::path& path) {
+        Plugin source(factory, info);
+        auto stream = owned(FileStream::open(path.string().c_str(), "rb"));
+        require(stream && PresetFile::loadPreset(stream, FUID::fromTUID(info.ID().data()),
+                                                  source.component, source.controller), "read adoption fixture");
+        MemoryStream saved;
+        require(source.component->getState(&saved) == kResultOk, "capture adoption state");
+        return std::vector<char>(saved.getData(), saved.getData() + saved.getSize());
+    };
+    {
+        const auto parent = componentState(originalPath);
+        const auto child = componentState(editedPath);
+        Plugin live(factory, info), reference(factory, info), expected(factory, info);
+        MemoryStream initial(const_cast<char*>(parent.data()), parent.size());
+        live.restore(initial);
+        reference.restore(initial);
+        expected.restore(initial);
+        live.start(block, kRealtime);
+        reference.start(block, kRealtime);
+        expected.start(block, kRealtime);
+        Score eight{12000, {}, {}};
+        for (int i = 0; i < 8; ++i) eight.notes.push_back({0, 43 + i*3, 110, i});
+        require(live.render(eight,block) == reference.render(eight,block), "initial live performance mismatch");
+        expected.render(eight,block);
+        auto adopt = [&](Plugin& target, const std::vector<char>& state) {
+            auto connection = U::cast<IConnectionPoint>(target.component);
+            require(bool(connection), "no connection point");
+            auto msg = owned(new HostMessage());
+            msg->setMessageID("Genesis.Adopt");
+            require(msg->getAttributes()->setBinary("state", state.data(), static_cast<uint32>(state.size()))
+                       == kResultOk, "attach adoption state");
+            return connection->notify(msg);
+        };
+        require(adopt(live,child)==kResultOk && adopt(expected,child)==kResultOk, "live adoption refused");
+        Timing transition;
+        const auto during=live.render(Score{64,{},{}},64,&transition);
+        expected.render(Score{64,{},{}},64);
+        const auto old=reference.render(Score{64,{},{}},64);
+        for (int channel=0;channel<2;++channel)
+            require(std::abs(old.front()[channel]-during.front()[channel])<2.01/384.0,
+                    "live adoption discontinuity at first sample");
+        // Supersede one unconsumed restore while the first is still fading.
+        require(adopt(live,parent)==kResultOk && adopt(live,child)==kResultOk && adopt(live,parent)==kResultOk &&
+                adopt(expected,parent)==kResultOk,
+                "sequential queued restore failed");
+        std::vector<char> invalid=parent;
+        invalid.front()^=0x40;
+        require(adopt(live,invalid)!=kResultOk,"invalid live replacement accepted");
+        const auto migrated=live.render(Score{4096,{},{}},block,&transition);
+        require(migrated == expected.render(Score{4096,{},{}},block), "superseded request affected playback");
+        const Audio held(migrated.end()-1024,migrated.end());
+        require(measure(held).rms>1e-5,"sustained notes did not survive adoption");
+        MemoryStream winner;
+        require(live.component->getState(&winner)==kResultOk &&
+                winner.getSize()==static_cast<TSize>(parent.size()) &&
+                std::equal(parent.begin(),parent.end(),winner.getData()), "latest queued decision lost");
+        Score release{14*rate,{},{}};
+        for(int i=0;i<8;++i) release.notes.push_back({0,43+i*3,0,i});
+        auto tail=live.render(release,block);
+        require(std::all_of(tail.end()-1024,tail.end(),[](auto f){return f==Frame{};}),
+                "migrated note IDs did not release");
+        std::cout<<"Live adoption: eight held IDs, bounded crossfade and latest-wins, corrupt replacement "
+                   "rejected, post-fade held RMS "<<measure(held).rms
+                 <<", max callback "<<*std::max_element(transition.elapsed.begin(),transition.elapsed.end())
+                 <<" us wall / "<<transition.maxCpu<<" us thread CPU"<<std::endl;
+    }
     const auto original = recall(originalPath);
     const auto edited = recall(editedPath);
     const double difference = normalizedDistance(original, edited);
@@ -649,8 +718,105 @@ void customPresetTest(const VST3::Hosting::PluginFactory& factory,
     std::cout << "Custom ecosystem A/B RMS-normalized difference " << difference << std::endl;
 }
 
+// Test-host reader for the distributed type-0 performance tracks. At
+// 24,000 PPQ / 120 BPM each tick maps to exactly one sample at 48 kHz.
+Score readPerformance(const std::filesystem::path& path, IMidiMapping& mapping) {
+    std::ifstream file(path, std::ios::binary);
+    require(file.good() && std::filesystem::file_size(path) <= 1024 * 1024, "invalid MIDI file");
+    auto byte = [&]() -> unsigned {
+        int result = file.get();
+        require(result >= 0, "truncated MIDI track");
+        return static_cast<unsigned>(result);
+    };
+    auto word = [&](int count) {
+        unsigned result = 0;
+        while (count--) result = (result << 8) | byte();
+        return result;
+    };
+    auto variable = [&]() {
+        unsigned value = 0;
+        for (int i = 0; i < 4; ++i) {
+            auto b = byte();
+            value = (value << 7) | (b & 127);
+            if (b < 128) return value;
+        }
+        throw std::runtime_error("invalid MIDI variable length");
+    };
+    require(word(4) == 0x4d546864 && word(4) == 6 && word(2) == 0 && word(2) == 1 &&
+            word(2) == 24000 && word(4) == 0x4d54726b, "expected single-track performance at 24,000 PPQ");
+    require(word(4) == std::filesystem::file_size(path) - 22, "MIDI track size mismatch");
+    Score score{};
+    int frame = 0;
+    for (;;) {
+        auto delta = variable();
+        require(delta <= static_cast<unsigned>(rate * 120 - frame), "score exceeds two minutes");
+        frame += static_cast<int>(delta);
+        auto status = byte();
+        if (status == 0xff) {
+            auto kind = byte();
+            auto length = variable();
+            if (kind == 0x2f) {
+                require(length == 0 && file.peek() == EOF, "misplaced MIDI end marker");
+                score.length = frame;
+                break;
+            }
+            if (kind == 0x51) {
+                require(length == 3 && word(3) == 500000, "expected 120 BPM");
+            } else {
+                file.ignore(length);
+                require(file.good(), "truncated MIDI metadata");
+            }
+            continue;
+        }
+        auto first = byte();
+        auto second = byte();
+        require(first < 128 && second < 128, "invalid MIDI data byte");
+        if (status == 0x90 || status == 0x80) {
+            int key = static_cast<int>(first);
+            score.notes.push_back({frame, key, status == 0x80 ? 0 : static_cast<int>(second), key});
+        } else {
+            const bool bend = status == 0xe0;
+            require(bend || (status == 0xb0 && first == 64), "unsupported performance message");
+            ParamID parameter{};
+            require(mapping.getMidiControllerAssignment(0, 0, bend ? kPitchBend : kCtrlSustainOnOff,
+                                                        parameter) == kResultOk, "missing MIDI mapping");
+            const double value = bend ? (first + 128 * second) / 16383. : second / 127.;
+            score.points.push_back({frame, parameter, value});
+        }
+    }
+    require(score.length > 0 && !score.notes.empty() && !score.points.empty(), "empty performance");
+    return score;
+}
+
+void renderPerformance(const VST3::Hosting::PluginFactory& factory,
+                       const VST3::Hosting::ClassInfo& info, const std::filesystem::path& preset,
+                       const std::filesystem::path& song, const std::filesystem::path& output) {
+    Timing timing;
+    auto render = [&](int partition, Timing* metrics) {
+        Plugin loaded(factory, info);
+        auto stream = owned(FileStream::open(preset.string().c_str(), "rb"));
+        require(stream && PresetFile::loadPreset(stream, FUID::fromTUID(info.ID().data()),
+                                                loaded.component, loaded.controller), "cannot open performance preset");
+        const auto mapping = U::cast<IMidiMapping>(loaded.controller);
+        require(bool(mapping), "missing MIDI mapping interface");
+        const auto music = readPerformance(song, *mapping);
+        loaded.start(partition);
+        return loaded.render(music, partition, metrics);
+    };
+    const auto bounce = render(128, &timing);
+    require(bounce == render(257, nullptr), "preset reopen or block partition changed performance");
+    const auto level = measure(bounce);
+    require(level.peak < 1. && level.rms > 0.001, "invalid performance level");
+    writeWave(output, bounce);
+    std::sort(timing.elapsed.begin(), timing.elapsed.end());
+    const auto p99 = timing.elapsed[static_cast<size_t>(std::ceil(timing.elapsed.size() * .99)) - 1];
+    std::cout << song.filename() << " frames " << bounce.size() << " peak " << level.peak
+              << " rms " << level.rms << " identical at 128/257, offline 128-frame process p99_us " << p99
+              << " max_us " << timing.elapsed.back() << std::endl;
+}
+
 void test(const std::string& bundle, const std::filesystem::path& destination, bool soak, bool bank,
-          const std::filesystem::path& editedPreset = {}) {
+          const std::filesystem::path& editedPreset = {}, const std::filesystem::path& outputWave = {}) {
     auto host = owned(new HostApplication);
     PluginContextFactory::instance().setPluginContext(host);
     std::string error;
@@ -664,6 +830,10 @@ void test(const std::string& bundle, const std::filesystem::path& destination, b
     });
     require(found != classes.end(), "no audio processor exported");
 
+    if (!outputWave.empty()) {
+        renderPerformance(factory, *found, destination, editedPreset, outputWave);
+        return;
+    }
     if (!editedPreset.empty()) {
         customPresetTest(factory, *found, destination, editedPreset);
         return;
@@ -810,9 +980,11 @@ int main(int argc, char** argv) {
         const bool soak = argc == 4 && std::string(argv[3]) == "--soak";
         const bool bank = argc == 4 && std::string(argv[2]) == "--factory-bank";
         const bool custom = argc == 5 && std::string(argv[2]) == "--compare-presets";
-        require(argc == 3 || soak || bank || custom,
-                "usage: genesis-host-test BUNDLE NEW_DEMO.wav [--soak] | BUNDLE --factory-bank NEW_DIRECTORY | BUNDLE --compare-presets ORIGINAL.vstpreset EDIT.vstpreset");
-        test(argv[1], bank || custom ? argv[3] : argv[2], soak, bank, custom ? argv[4] : "");
+        const bool performance = argc == 6 && std::string(argv[2]) == "--performance";
+        require(argc == 3 || soak || bank || custom || performance,
+                "usage: genesis-host-test BUNDLE NEW_DEMO.wav [--soak] | BUNDLE --factory-bank NEW_DIRECTORY | BUNDLE --compare-presets ORIGINAL.vstpreset EDIT.vstpreset | BUNDLE --performance PATCH.vstpreset TRACK.mid NEW.wav");
+        test(argv[1], bank || custom || performance ? argv[3] : argv[2], soak, bank,
+             custom || performance ? argv[4] : "", performance ? argv[5] : "");
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "genesis-host-test: " << e.what() << '\n';

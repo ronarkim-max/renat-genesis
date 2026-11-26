@@ -3,6 +3,7 @@
 use crate::ecology::Traits;
 use genesis_core::evolution::{crossover, Candidate, EvolutionError, Protection};
 use genesis_core::ir::{Edge, Genome, Graph, Node, NodeId, Operator};
+use genesis_core::sample::{prepare_assets, PreparedSample, SampleAsset, SampleError, SampleId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -12,6 +13,19 @@ pub struct Organism {
     pub amp_node: NodeId,
     pub pan: f32,
     pub gain: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tune_semitones: f32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub solo: bool,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.
+}
+fn is_false(v: &bool) -> bool {
+    !v
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -36,6 +50,10 @@ pub struct Patch {
     pub name: String,
     pub organisms: Vec<Organism>,
     pub routes: Vec<Routing>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matrix: Vec<crate::modulation::Route>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feature_routes: Vec<crate::feature_routes::FeatureRoute>,
     pub donor: GraftSite,
     pub recipient: GraftSite,
     pub seed: u64,
@@ -48,10 +66,65 @@ pub struct Patch {
     #[serde(default)]
     pub behavior: Vec<Traits>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::ecology::RuleGenome>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lineage: Vec<crate::colony::Birth>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<SampleAsset>,
 }
 
 impl Patch {
+    pub fn prepare_samples(&self) -> Result<Vec<PreparedSample>, SampleError> {
+        let assets = prepare_assets(&self.samples)?;
+        for organism in &self.organisms {
+            for node in &organism.genome.graph.nodes {
+                if let Operator::SampleGrains { asset, .. } = node.operator {
+                    if !self.samples.iter().any(|s| s.sha256 == asset) {
+                        return Err(SampleError::MissingAsset);
+                    }
+                }
+            }
+        }
+        Ok(assets)
+    }
+
+    /// Add the original WAV data once and bind it to one stable granular node.
+    /// All validation happens on a copy before replacing the caller's patch.
+    pub fn import_sample(
+        &mut self,
+        organism_index: usize,
+        node_id: NodeId,
+        wav: &[u8],
+        root_note: u8,
+    ) -> Result<SampleId, SampleError> {
+        if root_note > 127 {
+            return Err(SampleError::InvalidRootNote);
+        }
+        let mut updated = self.clone();
+        let node = updated
+            .organisms
+            .get_mut(organism_index)
+            .and_then(|o| o.genome.graph.nodes.iter_mut().find(|n| n.id == node_id))
+            .ok_or(SampleError::InvalidTarget)?;
+        let grain_ms = match node.operator {
+            Operator::Granular { grain_ms } | Operator::SampleGrains { grain_ms, .. } => grain_ms,
+            _ => return Err(SampleError::InvalidTarget),
+        };
+        let embedded = SampleAsset::import(wav)?;
+        let id = embedded.sha256;
+        node.operator = Operator::SampleGrains {
+            grain_ms,
+            asset: id,
+            root_note,
+        };
+        if !updated.samples.iter().any(|s| s.sha256 == id) {
+            updated.samples.push(embedded);
+        }
+        updated.prepare_samples()?;
+        *self = updated;
+        Ok(id)
+    }
+
     pub fn offspring(&self) -> Result<Candidate, EvolutionError> {
         let donor = self.organisms.get(self.donor.organism);
         let recipient = self.organisms.get(self.recipient.organism);
@@ -189,6 +262,9 @@ impl VoiceDesign {
                 amp_node,
                 pan,
                 gain,
+                tune_semitones: 0.,
+                muted: false,
+                solo: false,
             },
             carrier,
         )
@@ -274,6 +350,8 @@ pub fn factory_patch(index: usize) -> Option<Patch> {
         .collect();
     Some(Patch {
         schema_version: 1,
+        matrix: Vec::new(),
+        feature_routes: Vec::new(),
         name: crate::PROGRAM_NAMES[index].into(),
         organisms,
         donor: GraftSite {
@@ -297,6 +375,8 @@ pub fn factory_patch(index: usize) -> Option<Patch> {
             .map(|&(from, to, weight)| Routing { from, to, weight })
             .collect(),
         behavior,
+        rules: Vec::new(),
         lineage: Vec::new(),
+        samples: Vec::new(),
     })
 }

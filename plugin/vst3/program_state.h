@@ -15,6 +15,8 @@ struct GenesisProgramData {
 struct GenesisProgramSource {
     virtual const char* breedingLabel() = 0;
     virtual void breedingAction(bool undo) = 0;
+    // Apply a complete, staged patch from the native inspector on the UI thread.
+    virtual bool applyInspector(const std::uint8_t* data, std::size_t size) = 0;
     virtual GenesisProgramData currentProgramData() const = 0;
 
 protected:
@@ -29,3 +31,10 @@ inline GenesisProgramData genesisProgramData(Steinberg::Vst::EditController* con
 inline bool genesisHasCustomProgram(Steinberg::Vst::EditController* controller) {
     return genesisProgramData(controller).size != 0;
 }
+
+struct GenesisGallery {
+    virtual const char* candidateInfo() = 0;
+    virtual void stepCandidate(int delta) = 0;
+protected:
+    ~GenesisGallery() = default;
+};

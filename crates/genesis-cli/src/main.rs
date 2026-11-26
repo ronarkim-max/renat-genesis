@@ -144,7 +144,8 @@ fn render(args: &[String]) -> Result<()> {
             if options.contains_key("--seed") {
                 return Err("patch rendering uses the versioned ecosystem seed".into());
             }
-            let patch = load(path)?;
+            let patch: Patch = load(path)?;
+            patch.prepare_samples()?;
             let instrument =
                 Instrument::from_patch(rate, patch).ok_or("invalid ecosystem or sample rate")?;
             RenderEngine::Patch(Box::new(instrument))
@@ -234,8 +235,34 @@ fn breed(path: &str, seed: &str, output: &str, locks: Option<&str>) -> Result<()
     Ok(())
 }
 
+fn import_sample(
+    input: &str,
+    organism: &str,
+    node: &str,
+    wav: &str,
+    root: &str,
+    output: &str,
+) -> Result<()> {
+    use genesis_core::sample::{SampleError, MAX_WAV_BYTES};
+    let mut patch: Patch = load(input)?;
+    let mut source = Vec::new();
+    File::open(wav)?
+        .take((MAX_WAV_BYTES + 1) as u64)
+        .read_to_end(&mut source)?;
+    let id = patch.import_sample(organism.parse()?, node.parse()?, &source, root.parse()?)?;
+    Instrument::from_patch(48_000, patch.clone()).ok_or(SampleError::InvalidPatch)?;
+    let data = serde_json::to_vec_pretty(&patch)?;
+    if data.len() as u64 > INPUT_LIMIT {
+        return Err(SampleError::Size.into());
+    }
+    File::create_new(output)?.write_all(&data)?;
+    println!("Embedded sample {id} at organism {organism} node {node}");
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<()> {
     match args {
+        [cmd,input,organism,node,wav,root,output] if cmd=="sample-import" => import_sample(input,organism,node,wav,root,output),
         [cmd, sub, input, seed, output] if cmd == "patch" && sub == "breed" => breed(input,seed,output,None),
         [cmd, sub, input, seed, output, locks] if cmd == "patch" && sub == "breed" => breed(input,seed,output,Some(locks)),
         [cmd, action, input, output] if cmd == "preset" => preset::run(action, input, output),
@@ -247,6 +274,7 @@ fn run(args: &[String]) -> Result<()> {
         }
         [cmd, sub, path] if cmd == "patch" && sub == "inspect" => {
             let patch: Patch = load(path)?;
+            patch.prepare_samples()?;
             let instrument = Instrument::from_patch(48_000, patch.clone()).ok_or("invalid ecosystem")?;
             drop(instrument);
             println!("{}", patch.name);
@@ -283,7 +311,7 @@ fn run(args: &[String]) -> Result<()> {
             Ok(())
         }
         [cmd, options @ ..] if cmd == "render" => render(options),
-        _ => Err("usage: genesis-cli preset pack|unpack INPUT OUTPUT | patch breed INPUT SEED NEW_PATCH [LOCKS_JSON] | patch export 1..6 | patch inspect PATCH | species phase|ring|offspring | validate GENOME | render (--genome GENOME | --patch PATCH) --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
+        _ => Err("usage: genesis-cli sample-import PATCH ORGANISM_INDEX NODE_ID WAV ROOT_NOTE NEW_PATCH | preset pack|unpack INPUT OUTPUT | patch breed INPUT SEED NEW_PATCH [LOCKS_JSON] | patch export 1..6 | patch inspect PATCH | species phase|ring|offspring | validate GENOME | render (--genome GENOME | --patch PATCH) --events EVENTS --out WAV [--seed N] [--sample-rate HZ] [--block-size N]".into()),
     }
 }
 

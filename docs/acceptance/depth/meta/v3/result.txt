@@ -1,0 +1,10 @@
+training observations=640 cpu_ms=1083 wall_ms=1084
+validation selected=Configuration { neighbors: 12, cost_penalty: 0.06 } feasible=true; heldout arms use 768 renders and 3840 proposals each across 24 seeds
+Uniform median=13 coverage_sum=318 node_frames=133988352 cpu_ms=1058 wall_ms=1066 valid=1.0000 structural_valid=0.8911
+Fixed median=12 coverage_sum=282 node_frames=159080448 cpu_ms=1221 wall_ms=1221 valid=1.0000 structural_valid=0.9375
+RoundRobin median=14 coverage_sum=345 node_frames=140500992 cpu_ms=1096 wall_ms=1101 valid=1.0000 structural_valid=0.9107
+Context median=18 coverage_sum=435 node_frames=130056192 cpu_ms=1108 wall_ms=1105 valid=1.0000 structural_valid=0.8812
+paired vs Uniform: mean=4.875 95%CI=[3.875, 5.791666666666667]
+paired vs Fixed: mean=6.375 95%CI=[5.625, 7.125]
+paired vs RoundRobin: mean=3.750 95%CI=[2.7916666666666665, 4.666666666666667]
+heldout_gate_passed=false
