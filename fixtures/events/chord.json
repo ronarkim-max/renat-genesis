@@ -1,0 +1,51 @@
+{
+  "sample_rate": 48000,
+  "frames": 48000,
+  "events": [
+    {
+      "frame": 0,
+      "midi": {
+        "type": "note_on",
+        "note": 57,
+        "velocity": 104
+      }
+    },
+    {
+      "frame": 0,
+      "midi": {
+        "type": "note_on",
+        "note": 60,
+        "velocity": 92
+      }
+    },
+    {
+      "frame": 0,
+      "midi": {
+        "type": "note_on",
+        "note": 64,
+        "velocity": 99
+      }
+    },
+    {
+      "frame": 0,
+      "midi": {
+        "type": "note_on",
+        "note": 69,
+        "velocity": 84
+      }
+    },
+    {
+      "frame": 24000,
+      "midi": {
+        "type": "note_off",
+        "note": 57
+      }
+    },
+    {
+      "frame": 30000,
+      "midi": {
+        "type": "all_notes_off"
+      }
+    }
+  ]
+}

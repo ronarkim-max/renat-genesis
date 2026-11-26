@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/genesis-core", "crates/genesis-cli"]
+resolver = "2"

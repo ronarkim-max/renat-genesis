@@ -18,3 +18,23 @@ GENESIS는 인공생명, 진화형 DSP, 자기개선 탐색을 결합하는 독�
 2026-11-27: 초기 설계 명세를 저장한 단계. 코드, VST3 빌드, DAW 호환 및 청취 검증은 아직 수행하지 않았다. 제품명·스택·수치·라이선스는 확정 전 제안이다.
 
 첫 구현은 P0: 호스트 독립 DSP 그래프, MIDI voice, deterministic offline WAV 렌더의 수직 경로. P1에서 실제 VST3 실행을 검증한다. Renat 본체 변경은 별도 승인 및 PR로 진행한다.
+
+## P0 오프라인 DSP 실행
+
+Rust 1.85.1, Bash, Python 3 환경에서 다음 명령으로 두 레퍼런스 패치의 WAV와 검증 결과를 생성한다.
+
+```sh
+bash scripts/p0-smoke.sh
+```
+
+기본 출력은 `artifacts/p0.*`의 새 디렉터리에 저장한다. 두 WAV는 48 kHz, 16-bit stereo PCM이다. 두 채널은 패치에서 같은 출력을 참조한다. 개별 그래프 검증과 렌더는 다음과 같이 실행한다.
+
+```sh
+cargo run -p genesis-cli -- validate fixtures/genomes/fm.json
+cargo run --release -p genesis-cli -- render --genome fixtures/genomes/fm.json --events fixtures/events/chord.json --seed 42 --sample-rate 48000 --out artifacts/fm.wav
+cargo test --workspace --locked
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
+
+`fixtures/genomes/`의 JSON에서 연산자와 연결을 편집할 수 있다. `fixtures/events/`는 MIDI 노트 이벤트를 절대 샘플 위치로 기록한다. 검증 결과와 단계별 진행 상태는 [수용 조건](docs/acceptance/STATUS.md)에 기록한다.
