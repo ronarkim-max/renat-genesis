@@ -11,6 +11,7 @@ extern "C" {
 // returned instance and serializes all access to it.
 void* genesis_create(double sample_rate);
 void* genesis_create_patch(double sample_rate, const uint8_t* bytes, size_t len);
+size_t genesis_breed(unsigned program, const uint8_t* bytes, size_t len, uint64_t seed, uint8_t* out, size_t capacity);
 void genesis_destroy(void* instance);
 void genesis_note(void* instance, int note, int velocity);
 void genesis_note_id(void* instance, int note, int velocity, int note_id);

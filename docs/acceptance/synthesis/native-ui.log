@@ -1,0 +1,18 @@
+dbus-daemon[24259]: [session uid=1000 pid=24259 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1000 pid=24261 comm="xfwm4 --compositor=off" label="kernel")
+dbus-daemon[24259]: [session uid=1000 pid=24259 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[24271]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=24261 comm="xfwm4 --compositor=off" label="kernel")
+dbus-daemon[24259]: [session uid=1000 pid=24259 pidfd=5] Activating service name='org.xfce.Xfconf' requested by ':1.2' (uid=1000 pid=24261 comm="xfwm4 --compositor=off" label="kernel")
+dbus-daemon[24271]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[24259]: [session uid=1000 pid=24259 pidfd=5] Successfully activated service 'org.xfce.Xfconf'
+duet 1040 × 672, 1757 colors
+alloy-strike 1040 × 672, 2055 colors
+grain-veil 1040 × 672, 2001 colors
+rift-bass 1040 × 672, 2015 colors
+feedback-bloom 1040 × 672, 2045 colors
+prism-lead 1040 × 672, 2029 colors
+tidal-choir 1040 × 672, 1951 colors
+alloy-strike 1040 × 672, 1952 colors
+tidal-choir 1040 × 672, 1951 colors
+
+(xfconfd:24279): xfconfd-WARNING **: 23:21:34.574: Name org.xfce.Xfconf lost on the message dbus, exiting.

@@ -1,8 +1,27 @@
-[1/2] cd /workspace/genesis-instrument && /workspace/genesis-toolchain/cargo/bin/cargo build --locked --release -p genesis-instrument --target-dir /workspace/genesis-build/cargo
+[0/1] Re-running CMake...
+-- [SMTG] SMTG_VSTGUI_SOURCE_DIR is set to: /workspace/genesis-sdk/vstgui4
+/workspace/genesis-sdk/vstgui4/vstgui/uidescription/editing
+-- VSTGUI will use the Expat library at /usr/lib/x86_64-linux-gnu/libexpat.so
+-- VSTGUI will use the Expat header found in /usr/include
+-- [SMTG] Linux architecture name is x86_64-linux.
+-- [SMTG] Setup running moduleinfotool for Genesis
+-- [SMTG] Setup running validator for Genesis
+-- Configuring done (0.4s)
+-- Generating done (0.1s)
+-- Build files have been written to: /workspace/genesis-build
+[1/7] Building C object sdk/VSTGUI.build/vstgui/CMakeFiles/vstgui_wayland_protocols.dir/wayland-protocols/linux-dmabuf-v1-protocol.c.o
+cc1: warning: command-line option ‘-Wsuggest-override’ is valid for C++/ObjC++ but not for C
+[2/7] Building C object sdk/VSTGUI.build/vstgui/CMakeFiles/vstgui_wayland_protocols.dir/wayland-protocols/xdg-shell-protocol.c.o
+cc1: warning: command-line option ‘-Wsuggest-override’ is valid for C++/ObjC++ but not for C
+[3/7] Building C object sdk/VSTGUI.build/vstgui/CMakeFiles/vstgui_wayland_protocols.dir/wayland-protocols/xdg-decoration-unstable-v1-protocol.c.o
+cc1: warning: command-line option ‘-Wsuggest-override’ is valid for C++/ObjC++ but not for C
+[4/7] Linking CXX static library lib/Release/libvstgui.a
+[5/7] cd /workspace/genesis-instrument && /workspace/genesis-toolchain/cargo/bin/cargo build --locked --release -p genesis-instrument --target-dir /workspace/genesis-build/cargo
    Compiling genesis-core v0.1.0 (/workspace/genesis-instrument/crates/genesis-core)
    Compiling genesis-instrument v0.1.0 (/workspace/genesis-instrument/crates/genesis-instrument)
-    Finished `release` profile [optimized] target(s) in 28.96s
-[2/2] Linking CXX shared module VST3/Release/Genesis.vst3/Contents/x86_64-linux/Genesis.so
+    Finished `release` profile [optimized] target(s) in 1m 15s
+[6/7] Building CXX object CMakeFiles/Genesis.dir/workspace/genesis-sdk/public.sdk/source/common/memorystream.cpp.o
+[7/7] Linking CXX shared module VST3/Release/Genesis.vst3/Contents/x86_64-linux/Genesis.so
 [SMTG] Validator started...
 * Loading module...
 

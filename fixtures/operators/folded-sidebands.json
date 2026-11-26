@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "operator_version": 1,
+  "inlets": ["hertz", "audio"],
+  "steps": [
+    { "op": { "primitive": { "op": "phase_mod", "radians": 1.7 } }, "sources": [0, 1] },
+    { "op": { "primitive": { "op": "ring" } }, "sources": [1, 2] }
+  ]
+}

@@ -289,17 +289,9 @@ impl Registry {
     /// evidence from that worker, not an authentication scheme for public input.
     pub fn approve(&mut self, candidate: Candidate, receipt: &Receipt) -> Result<String, Error> {
         let probe = candidate.probe()?;
-        let digest = snapshot(&probe.genome, 42)
-            .map_err(|_| Error::InvalidGenome)?
-            .genome_sha256;
-        if receipt.protocol != 1
-            || receipt.definition_id != candidate.id
-            || receipt.graph_digest != digest
-            || receipt.frames != PROBE_FRAMES
-            || receipt.guarded != 0
-            || !(0.000_01..=1.0).contains(&receipt.rms)
-            || !(receipt.rms..=1.0).contains(&receipt.peak)
-        {
+        // A receipt can be imported from disk. Re-run the bounded probe so a
+        // caller cannot promote a silent definition by fabricating statistics.
+        if &probe.render()? != receipt {
             return Err(Error::InvalidReceipt);
         }
         if self.approved.len() == MAX_ENTRIES && !self.approved.contains_key(&candidate.id) {
@@ -346,7 +338,7 @@ pub struct Probe {
     pub genome: Genome,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub protocol: u16,

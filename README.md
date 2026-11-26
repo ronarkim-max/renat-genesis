@@ -6,7 +6,9 @@ GENESIS는 인공생명, 진화형 DSP, 자기개선 탐색을 결합하는 독�
 
 ## 실험 악기 0.3
 
-같은 MIDI 키보드에서 합성법과 생태계를 바꾸고, Shape와 Coupling으로 발음과 개체 간 변조를 조작한다. Parent/Offspring은 선택한 생태계의 두 구조를 비교한다. 각 데모는 SDK 호스트에 실제 플러그인을 로드해 연주한 파일이다.
+[Linux x86_64 VST3 다운로드](docs/acceptance/synthesis/Genesis-0.3-Linux-x86_64.zip) · [실제 플러그인 화면](docs/acceptance/synthesis/views/tidal-choir.png)
+
+같은 MIDI 키보드에서 합성법과 생태계를 바꾸고, Shape와 Coupling으로 발음과 개체 간 변조를 조작한다. Parent/Offspring은 선택한 생태계의 두 구조를 비교한다. 새 세대를 만들려면 Breed를 누르고, 준비되면 Adopt child를 누른다. Undo로 직전 생태계를 복원한다. 각 데모는 SDK 호스트에 실제 플러그인을 로드해 연주한 파일이다.
 
 | 패치 | 실제 연주 |
 |---|---|

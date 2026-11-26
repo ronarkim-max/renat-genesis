@@ -13,6 +13,8 @@ struct GenesisProgramData {
 };
 
 struct GenesisProgramSource {
+    virtual const char* breedingLabel() = 0;
+    virtual void breedingAction(bool undo) = 0;
     virtual GenesisProgramData currentProgramData() const = 0;
 
 protected:

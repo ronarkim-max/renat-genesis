@@ -22,6 +22,8 @@
 #include <new>
 #include <vector>
 #include <thread>
+#include <future>
+#include "public.sdk/source/common/memorystream.h"
 
 namespace Genesis {
 using namespace Steinberg;
@@ -378,6 +380,18 @@ public:
         return static_cast<uint32>(std::ceil(13.1 * processSetup.sampleRate));
     }
 
+    tresult PLUGIN_API notify(IMessage* message) override {
+        if (message && message->getMessageID() && std::strcmp(message->getMessageID(),"Genesis.Adopt") == 0) {
+            const void* data = nullptr;
+            uint32 size = 0;
+            if (message->getAttributes()->getBinary("state", data, size) != kResultOk ||
+                !data || size > (1u << 20) + 256) return kResultFalse;
+            MemoryStream stream(const_cast<void*>(data),size);
+            return setState(&stream);
+        }
+        return AudioEffect::notify(message);
+    }
+
     tresult PLUGIN_API setState(IBStream* stream) override {
         try {
             reclaimRetired();
@@ -647,6 +661,65 @@ public:
         }
     }
 
+    const char* breedingLabel() override {
+        if (job.valid()) {
+            if (job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return "Searching...";
+            try { candidate = job.get(); } catch (...) { candidate.clear(); }
+            failed = candidate.empty();
+        }
+        if (sourceRevision != editorRevision || sourceProgram != getParamNormalized(programId)) {
+            candidate.clear();
+            failed = false;
+        }
+        if (!candidate.empty()) return "Adopt child";
+        if (failed) return "Retry breed";
+        return getParamNormalized(programId) > 0. ? "Breed" : "Select species";
+    }
+
+    void breedingAction(bool undo) override {
+        try {
+            breedingLabel();
+            if (job.valid()) return;
+            if (undo && (!hasUndo || undoRevision != editorRevision)) return;
+            Levels levels;
+            for (ParamID id = 0; id < levels.size(); ++id)
+                levels[id] = normalized(id,getParamNormalized(id));
+            if (!undo && candidate.empty()) {
+                sourceProgram = levels[programId];
+                sourceRevision = editorRevision;
+                unsigned index = std::lround(sourceProgram * 6.);
+                if (!index) return;
+                auto seed = ++sequence;
+                job = std::async(std::launch::async,[index, seed, bytes=editorPayload] {
+                    Payload result(1u << 20);
+                    result.resize(genesis_breed(index,bytes.data(),bytes.size(),seed,result.data(),result.size()));
+                    return result;
+                });
+                return;
+            }
+            auto previous = editorPayload;
+            auto previousProgram = levels[programId];
+            levels[programId] = undo ? undoProgram : 1./6.;
+            MemoryStream stream;
+            if (writeState(&stream,levels,undo ? undoPayload : candidate) != kResultOk) return;
+            auto message = owned(allocateMessage());
+            if (!message) return;
+            message->setMessageID("Genesis.Adopt");
+            if (message->getAttributes()->setBinary("state",stream.getData(),static_cast<uint32>(stream.getSize())) != kResultOk ||
+                sendMessage(message) != kResultOk) return;
+            stream.seek(0,IBStream::kIBSeekSet,nullptr);
+            if (setComponentState(&stream) != kResultOk) return;
+            hasUndo = !undo;
+            undoRevision = editorRevision;
+            undoPayload = std::move(previous);
+            undoProgram = previousProgram;
+            candidate.clear();
+            failed = false;
+            setDirty(true);
+            if (componentHandler) componentHandler->restartComponent(kParamValuesChanged);
+        } catch (...) { failed = true; }
+    }
+
     GenesisProgramData currentProgramData() const override {
         return {editorRevision, editorPayload.data(), editorPayload.size()};
     }
@@ -673,6 +746,11 @@ public:
 
 private:
     StringListParameter* programNames = nullptr; // owned by ParameterContainer
+    std::future<Payload> job;
+    Payload candidate, undoPayload;
+    double sourceProgram = 0., undoProgram = 0.;
+    std::uint64_t sourceRevision = 0, undoRevision = 0, sequence = 41;
+    bool failed = false, hasUndo = false;
     Payload editorPayload;
     std::uint64_t editorRevision = 0;
 

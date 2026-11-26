@@ -38,6 +38,12 @@ jobs:
           New-Item -ItemType Directory -Force artifacts/instrument
           & $hostTest $bundle artifacts/instrument/demo.wav
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $hostTest $bundle --factory-bank artifacts/instrument/bank
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python plugin/vst3/tests/check-factory-bank.py artifacts/instrument/bank
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $hostTest $bundle --compare-presets docs/acceptance/synthesis/rift.vstpreset docs/acceptance/synthesis/reed.vstpreset
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/package-instrument.py $bundle "$env:RUNNER_TEMP/vst3sdk" artifacts/instrument/Genesis-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:

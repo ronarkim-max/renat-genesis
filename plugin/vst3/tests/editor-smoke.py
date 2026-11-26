@@ -19,11 +19,11 @@ PROGRAMS = ('duet', 'alloy-strike', 'grain-veil', 'rift-bass', 'feedback-bloom',
 SIZE = (1040, 672)
 
 
-def pointer_library(display_id, window, menu_row):
+def click(display_id, window, dx, dy):
     # Use the real X server origin, including the window manager's decoration.
     info = subprocess.check_output(['xwininfo', '-id', window], text=True)
-    x = int(re.search(r'Absolute upper-left X:\s+(-?\d+)', info)[1]) + 96
-    y = int(re.search(r'Absolute upper-left Y:\s+(-?\d+)', info)[1]) + 144 + menu_row * 56
+    x = int(re.search(r'Absolute upper-left X:\s+(-?\d+)', info)[1]) + dx
+    y = int(re.search(r'Absolute upper-left Y:\s+(-?\d+)', info)[1]) + dy
     display, x11, xtst = display_id
     xtst.XTestFakeMotionEvent(display, -1, x, y, 0)
     xtst.XTestFakeButtonEvent(display, 1, 1, 0)
@@ -97,10 +97,22 @@ def main():
                 args.library.mkdir(parents=True, exist_ok=True)
                 display = open_pointer()
                 for index, name in enumerate(PROGRAMS[1:], 1):
-                    pointer_library(display, editor[1], index)
+                    click(display, editor[1], 96, 144 + index * 56)
                     time.sleep(.35)
                     capture_selection(host, editor[1], Path(temp) / f'{name}.png',
                                       args.library / f'{name}.png', index)
+                # Start a new generation on Tidal Choir and adopt it into the
+                # embedded slot. Undo must bring the original program back.
+                click(display, editor[1], 82, 621)
+                time.sleep(1.8)
+                click(display, editor[1], 82, 621)
+                time.sleep(.5)
+                capture_selection(host, editor[1], Path(temp) / 'adopt.png',
+                                  args.library / 'adopted.png', 1)
+                click(display, editor[1], 184, 621)
+                time.sleep(.5)
+                capture_selection(host, editor[1], Path(temp) / 'undo.png',
+                                  args.library / 'undo.png', 6)
         finally:
             if display:
                 display[1].XCloseDisplay(display[0])

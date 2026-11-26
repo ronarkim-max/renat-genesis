@@ -1,0 +1,613 @@
+{
+  "schema_version": 1,
+  "name": "Alloy Strike",
+  "organisms": [
+    {
+      "genome": {
+        "schema_version": 1,
+        "id": "genesis.1.hammer.v1",
+        "graph": {
+          "nodes": [
+            {
+              "id": 1,
+              "version": 1,
+              "operator": {
+                "op": "pitch"
+              }
+            },
+            {
+              "id": 2,
+              "version": 1,
+              "operator": {
+                "op": "neighbor"
+              }
+            },
+            {
+              "id": 3,
+              "version": 1,
+              "operator": {
+                "op": "gate"
+              }
+            },
+            {
+              "id": 4,
+              "version": 1,
+              "operator": {
+                "op": "noise"
+              }
+            },
+            {
+              "id": 5,
+              "version": 1,
+              "operator": {
+                "op": "adsr",
+                "attack": 0.0005,
+                "decay": 0.032,
+                "sustain": 0.004,
+                "release": 0.022
+              }
+            },
+            {
+              "id": 6,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 7,
+              "version": 1,
+              "operator": {
+                "op": "add"
+              }
+            },
+            {
+              "id": 8,
+              "version": 1,
+              "operator": {
+                "op": "modal",
+                "decay": 0.75
+              }
+            },
+            {
+              "id": 9,
+              "version": 1,
+              "operator": {
+                "op": "adsr",
+                "attack": 0.001,
+                "decay": 0.75,
+                "sustain": 0.025,
+                "release": 0.62
+              }
+            },
+            {
+              "id": 10,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 11,
+              "version": 1,
+              "operator": {
+                "op": "velocity"
+              }
+            },
+            {
+              "id": 12,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": 3,
+              "to": 5,
+              "input": 0
+            },
+            {
+              "from": 4,
+              "to": 6,
+              "input": 0
+            },
+            {
+              "from": 5,
+              "to": 6,
+              "input": 1
+            },
+            {
+              "from": 6,
+              "to": 7,
+              "input": 0
+            },
+            {
+              "from": 2,
+              "to": 7,
+              "input": 1
+            },
+            {
+              "from": 1,
+              "to": 8,
+              "input": 0
+            },
+            {
+              "from": 7,
+              "to": 8,
+              "input": 1
+            },
+            {
+              "from": 3,
+              "to": 9,
+              "input": 0
+            },
+            {
+              "from": 8,
+              "to": 10,
+              "input": 0
+            },
+            {
+              "from": 9,
+              "to": 10,
+              "input": 1
+            },
+            {
+              "from": 10,
+              "to": 12,
+              "input": 0
+            },
+            {
+              "from": 11,
+              "to": 12,
+              "input": 1
+            }
+          ],
+          "stereo": [
+            12,
+            12
+          ]
+        }
+      },
+      "amp_node": 9,
+      "pan": -0.2,
+      "gain": 1.45
+    },
+    {
+      "genome": {
+        "schema_version": 1,
+        "id": "genesis.1.tine.v1",
+        "graph": {
+          "nodes": [
+            {
+              "id": 1,
+              "version": 1,
+              "operator": {
+                "op": "pitch"
+              }
+            },
+            {
+              "id": 2,
+              "version": 1,
+              "operator": {
+                "op": "neighbor"
+              }
+            },
+            {
+              "id": 3,
+              "version": 1,
+              "operator": {
+                "op": "gate"
+              }
+            },
+            {
+              "id": 4,
+              "version": 1,
+              "operator": {
+                "op": "sine",
+                "ratio": 1.5
+              }
+            },
+            {
+              "id": 5,
+              "version": 1,
+              "operator": {
+                "op": "ring"
+              }
+            },
+            {
+              "id": 6,
+              "version": 1,
+              "operator": {
+                "op": "feedback_fm",
+                "feedback": 0.65
+              }
+            },
+            {
+              "id": 7,
+              "version": 1,
+              "operator": {
+                "op": "low_pass",
+                "hz": 2100.0
+              }
+            },
+            {
+              "id": 8,
+              "version": 1,
+              "operator": {
+                "op": "adsr",
+                "attack": 0.001,
+                "decay": 0.27,
+                "sustain": 0.015,
+                "release": 0.18
+              }
+            },
+            {
+              "id": 9,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 10,
+              "version": 1,
+              "operator": {
+                "op": "velocity"
+              }
+            },
+            {
+              "id": 11,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": 1,
+              "to": 4,
+              "input": 0
+            },
+            {
+              "from": 4,
+              "to": 5,
+              "input": 0
+            },
+            {
+              "from": 2,
+              "to": 5,
+              "input": 1
+            },
+            {
+              "from": 1,
+              "to": 6,
+              "input": 0
+            },
+            {
+              "from": 5,
+              "to": 6,
+              "input": 1
+            },
+            {
+              "from": 6,
+              "to": 7,
+              "input": 0
+            },
+            {
+              "from": 3,
+              "to": 8,
+              "input": 0
+            },
+            {
+              "from": 7,
+              "to": 9,
+              "input": 0
+            },
+            {
+              "from": 8,
+              "to": 9,
+              "input": 1
+            },
+            {
+              "from": 9,
+              "to": 11,
+              "input": 0
+            },
+            {
+              "from": 10,
+              "to": 11,
+              "input": 1
+            }
+          ],
+          "stereo": [
+            11,
+            11
+          ]
+        }
+      },
+      "amp_node": 8,
+      "pan": 0.35,
+      "gain": 0.94
+    },
+    {
+      "genome": {
+        "schema_version": 1,
+        "id": "species.811e10cf1010fdb2fe6296028a33d9ca1808902255a98cbb1fea7cdf482b5c4e",
+        "graph": {
+          "nodes": [
+            {
+              "id": 1,
+              "version": 1,
+              "operator": {
+                "op": "pitch"
+              }
+            },
+            {
+              "id": 2,
+              "version": 1,
+              "operator": {
+                "op": "neighbor"
+              }
+            },
+            {
+              "id": 3,
+              "version": 1,
+              "operator": {
+                "op": "gate"
+              }
+            },
+            {
+              "id": 4,
+              "version": 1,
+              "operator": {
+                "op": "noise"
+              }
+            },
+            {
+              "id": 5,
+              "version": 1,
+              "operator": {
+                "op": "adsr",
+                "attack": 0.0005,
+                "decay": 0.032,
+                "sustain": 0.004,
+                "release": 0.022
+              }
+            },
+            {
+              "id": 6,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 7,
+              "version": 1,
+              "operator": {
+                "op": "add"
+              }
+            },
+            {
+              "id": 8,
+              "version": 1,
+              "operator": {
+                "op": "modal",
+                "decay": 0.75
+              }
+            },
+            {
+              "id": 9,
+              "version": 1,
+              "operator": {
+                "op": "adsr",
+                "attack": 0.001,
+                "decay": 0.75,
+                "sustain": 0.025,
+                "release": 0.62
+              }
+            },
+            {
+              "id": 10,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 11,
+              "version": 1,
+              "operator": {
+                "op": "velocity"
+              }
+            },
+            {
+              "id": 12,
+              "version": 1,
+              "operator": {
+                "op": "vca"
+              }
+            },
+            {
+              "id": 0,
+              "version": 1,
+              "operator": {
+                "op": "low_pass",
+                "hz": 4400.0
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": 3,
+              "to": 5,
+              "input": 0
+            },
+            {
+              "from": 5,
+              "to": 6,
+              "input": 1
+            },
+            {
+              "from": 6,
+              "to": 7,
+              "input": 0
+            },
+            {
+              "from": 2,
+              "to": 7,
+              "input": 1
+            },
+            {
+              "from": 1,
+              "to": 8,
+              "input": 0
+            },
+            {
+              "from": 7,
+              "to": 8,
+              "input": 1
+            },
+            {
+              "from": 3,
+              "to": 9,
+              "input": 0
+            },
+            {
+              "from": 8,
+              "to": 10,
+              "input": 0
+            },
+            {
+              "from": 9,
+              "to": 10,
+              "input": 1
+            },
+            {
+              "from": 10,
+              "to": 12,
+              "input": 0
+            },
+            {
+              "from": 11,
+              "to": 12,
+              "input": 1
+            },
+            {
+              "from": 4,
+              "to": 0,
+              "input": 0
+            },
+            {
+              "from": 0,
+              "to": 6,
+              "input": 0
+            }
+          ],
+          "stereo": [
+            12,
+            12
+          ]
+        }
+      },
+      "amp_node": 9,
+      "pan": -0.2,
+      "gain": 1.45
+    }
+  ],
+  "routes": [
+    {
+      "from": 0,
+      "to": 1,
+      "weight": 0.86
+    },
+    {
+      "from": 1,
+      "to": 0,
+      "weight": 0.45
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "weight": 0.47969997
+    },
+    {
+      "from": 2,
+      "to": 0,
+      "weight": 0.505
+    }
+  ],
+  "donor": {
+    "organism": 1,
+    "node": 4
+  },
+  "recipient": {
+    "organism": 2,
+    "node": 7
+  },
+  "seed": 4670799,
+  "cutoff_hz": 7400.0,
+  "resonance": 0.75,
+  "motion_hz": 3.7,
+  "motion_depth": 0.032,
+  "drive": 1.1,
+  "space": 0.11,
+  "behavior": [
+    {
+      "uptake": 0.48,
+      "upkeep": 0.33,
+      "symbiosis": 0.61,
+      "competition": 0.34
+    },
+    {
+      "uptake": 0.53,
+      "upkeep": 0.33,
+      "symbiosis": 0.61,
+      "competition": 0.41
+    },
+    {
+      "uptake": 0.46747798,
+      "upkeep": 0.33,
+      "symbiosis": 0.61,
+      "competition": 0.41
+    }
+  ],
+  "lineage": [
+    {
+      "generation": 1,
+      "species": "species.811e10cf1010fdb2fe6296028a33d9ca1808902255a98cbb1fea7cdf482b5c4e",
+      "parents": [
+        "genesis.1.hammer.v1",
+        "genesis.1.tine.v1"
+      ],
+      "retired": null,
+      "seed": 5139283748462763858,
+      "edit": {
+        "Insert": {
+          "edge": {
+            "from": 4,
+            "to": 6,
+            "input": 0
+          },
+          "node": {
+            "id": 0,
+            "version": 1,
+            "operator": {
+              "op": "low_pass",
+              "hz": 4400.0
+            }
+          }
+        }
+      },
+      "inherited_traits": {
+        "uptake": 0.46747798,
+        "upkeep": 0.33,
+        "symbiosis": 0.61,
+        "competition": 0.41
+      }
+    }
+  ]
+}

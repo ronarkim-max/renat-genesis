@@ -30,7 +30,7 @@ add_library(genesis_audio STATIC IMPORTED)
 set_property(TARGET genesis_audio PROPERTY IMPORTED_LOCATION "${rust_library}")
 add_dependencies(genesis_audio genesis-rust)
 
-smtg_add_vst3plugin(Genesis plugin.cpp editor.cpp)
+smtg_add_vst3plugin(Genesis plugin.cpp editor.cpp "${SDK_ROOT}/public.sdk/source/common/memorystream.cpp")
 set_target_properties(Genesis PROPERTIES SKIP_BUILD_RPATH ON)
 target_compile_features(Genesis PRIVATE cxx_std_17)
 target_include_directories(Genesis PRIVATE "${SDK_ROOT}/vstgui4")

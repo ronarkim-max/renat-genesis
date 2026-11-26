@@ -425,6 +425,32 @@ private:
 using Values = std::array<double, 22>;
 using Spectrum = std::array<double, 48>;
 
+class BreedView final : public CView {
+public:
+    explicit BreedView(EditController& ctl) : CView({26,600,207,646}), source(dynamic_cast<GenesisProgramSource*>(&ctl)) { setWantsIdle(true); }
+    void onIdle() override {
+        std::string next = source ? source->breedingLabel() : "";
+        if (next != label) { label = next; invalid(); }
+    }
+    void draw(CDrawContext* ctx) override {
+        auto b = getViewSize();
+        fill(ctx,b,screen);
+        text(ctx,{b.left,b.top,b.right-48,b.bottom},label.c_str(),13.,acid,kCenterText,kBoldFace);
+        text(ctx,{b.right-47,b.top,b.right,b.bottom},"Undo",12.,muted,kCenterText);
+        setDirty(false);
+    }
+    void onMouseDownEvent(MouseDownEvent& e) override {
+        if (source && e.buttonState.isLeft()) {
+            source->breedingAction(e.mousePosition.x > getViewSize().right-48);
+            e.consumed = true;
+            e.ignoreFollowUpMoveAndUpEvents(true);
+        }
+    }
+private:
+    GenesisProgramSource* source;
+    std::string label;
+};
+
 class InstrumentPanel final : public CView {
 public:
     explicit InstrumentPanel(EditController& ctl)
@@ -647,6 +673,7 @@ public:
         }
         auto& ctl = *getController();
         frame->addView(new InstrumentPanel(ctl));
+        frame->addView(new BreedView(ctl));
         frame->addView(new Choice({24,116,209,508},4,7,ctl));
         frame->addView(new Choice({551,15,745,51},3,2,ctl));
         frame->addView(new VoiceAudition({249,170,420,196},true,ctl));
